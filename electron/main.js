@@ -786,6 +786,37 @@ ipcMain.handle('auditorias-baixar', async (_evento, ids) => {  if (!Array.isArra
   }
 });
 
+ipcMain.handle('auditorias-excluir', async (_evento, ids) => {
+  if (!Array.isArray(ids) || !ids.length) {
+    return { ok: false, message: 'Selecione ao menos uma auditoria.' };
+  }
+  const confirmacao = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Excluir', 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: 'Excluir auditorias da nuvem',
+    message: `${ids.length} auditoria(s) serão excluídas da nuvem.`,
+    detail:
+      'Esta ação não pode ser desfeita. Os relatórios que estiverem neste computador ou na pasta da rede não são afetados.'
+  });
+  if (confirmacao.response !== 0) {
+    return { ok: true, cancelado: true, message: 'Exclusão cancelada. Nada foi apagado.' };
+  }
+
+  try {
+    const quantidade = await nuvem.excluirAuditorias(config, ids);
+    return {
+      ok: true,
+      message: `${quantidade} auditoria(s) excluída(s) da nuvem.`,
+      excluidas: quantidade
+    };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Importação de relatórios antigos: lê uma pasta e envia para a nuvem.
 // A pasta de origem não é alterada.
@@ -794,8 +825,7 @@ const importar = require('./importar');
 let importacaoPendente = null;
 let importando = false;
 
-ipcMain.handle('importar-escolher', async () => {
-  if (!nuvem.configurada(config)) {
+ipcMain.handle('importar-escolher', async () => {  if (!nuvem.configurada(config)) {
     return { ok: false, message: 'Nuvem não configurada. Preencha "supabase.url" e "supabase.chave" em resources/config.json.' };
   }
   const escolhida = await dialog.showOpenDialog(win, {

@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('fpApp', {
   auditoriasListar: (filtros) => ipcRenderer.invoke('auditorias-listar', filtros),
   auditoriasMover: (dados) => ipcRenderer.invoke('auditorias-mover', dados),
   auditoriasBaixar: (ids) => ipcRenderer.invoke('auditorias-baixar', ids),
+  auditoriasExcluir: (ids) => ipcRenderer.invoke('auditorias-excluir', ids),
   importarEscolher: () => ipcRenderer.invoke('importar-escolher'),
   importarExecutar: (pastaId) => ipcRenderer.invoke('importar-executar', pastaId),
   onImportProgress: (callback) => ipcRenderer.on('import-progress', (_event, data) => callback(data)),

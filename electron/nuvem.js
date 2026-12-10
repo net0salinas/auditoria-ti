@@ -616,6 +616,12 @@ async function baixarAuditorias(config, ids) {
   });
 }
 
+async function excluirAuditorias(config, ids) {
+  return chamarFuncao(config, 'excluir_auditorias', {
+    p_ids: Array.isArray(ids) ? ids : []
+  });
+}
+
 module.exports = {
   situacao,
   entrar,
@@ -633,6 +639,7 @@ module.exports = {
   listarAuditorias,
   moverAuditorias,
   baixarAuditorias,
+  excluirAuditorias,
   listarUsuarios,
   criarUsuario,
   atualizarUsuario,

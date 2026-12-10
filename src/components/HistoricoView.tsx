@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   getFpApp,
   type AuditoriaLista,
+  type Conta,
   type Pasta,
   type PreviaImportacao,
   type ProgressoNuvem
@@ -28,12 +29,20 @@ const SETORES = [
 const LIMITE = 50;
 
 type Props = {
+  conta: Conta;
   pastas: Pasta[];
   onPastasAtualizadas: () => Promise<void>;
+  onDadosAlterados: () => Promise<void>;
   importProgresso: ProgressoNuvem | null;
 };
 
-export default function HistoricoView({ pastas, onPastasAtualizadas, importProgresso }: Props) {
+export default function HistoricoView({
+  conta,
+  pastas,
+  onPastasAtualizadas,
+  onDadosAlterados,
+  importProgresso
+}: Props) {
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
   const [setor, setSetor] = useState('');
@@ -133,6 +142,22 @@ export default function HistoricoView({ pastas, onPastasAtualizadas, importProgr
       setMensagem(falha instanceof Error ? falha.message : String(falha));
     } finally {
       setBaixando(false);
+    }
+  }
+
+  async function excluir() {
+    if (!selecionados.length) return;
+    setMensagem('');
+    try {
+      const resposta = await getFpApp().auditoriasExcluir(selecionados);
+      setMensagem(resposta.message || '');
+      if (resposta.ok) {
+        setSelecionados([]);
+        await onDadosAlterados();
+        await buscar(0);
+      }
+    } catch (falha) {
+      setMensagem(falha instanceof Error ? falha.message : String(falha));
     }
   }
 
@@ -296,6 +321,16 @@ export default function HistoricoView({ pastas, onPastasAtualizadas, importProgr
           >
             {baixando ? 'Baixando...' : 'Baixar relatórios'}
           </button>
+          {conta.papel === 'total' ? (
+            <button
+              className="mini-btn perigo"
+              onClick={() => void excluir()}
+              disabled={!selecionados.length}
+              title="Somente o acesso total pode excluir auditorias da nuvem"
+            >
+              Excluir
+            </button>
+          ) : null}
         </div>
 
         {erro ? <p className="inline-status erro-texto">{erro}</p> : null}

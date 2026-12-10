@@ -397,6 +397,35 @@ revoke all on function public.baixar_auditorias(uuid[]) from public;
 revoke all on function public.baixar_auditorias(uuid[]) from anon;
 grant execute on function public.baixar_auditorias(uuid[]) to authenticated;
 
+-- Exclusão definitiva de auditorias (somente acesso total).
+-- Os itens são removidos junto (chave estrangeira com ON DELETE CASCADE).
+create or replace function public.excluir_auditorias(p_ids uuid[])
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd integer := 0;
+begin
+  if public.meu_papel() <> 'total' then
+    raise exception 'Somente o acesso total pode excluir auditorias.';
+  end if;
+
+  if p_ids is null or array_length(p_ids, 1) is null then
+    return 0;
+  end if;
+
+  delete from public.auditorias where id = any (p_ids);
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end;
+$$;
+
+revoke all on function public.excluir_auditorias(uuid[]) from public;
+revoke all on function public.excluir_auditorias(uuid[]) from anon;
+grant execute on function public.excluir_auditorias(uuid[]) to authenticated;
+
 -- 4. Segurança por linha (RLS) --------------------------------------------
 
 alter table public.auditorias enable row level security;

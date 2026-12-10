@@ -687,8 +687,13 @@ export default function AppShell({
 
         {pagina === 'historico' && (
           <HistoricoView
+            conta={conta}
             pastas={pastas}
             onPastasAtualizadas={carregarPastas}
+            onDadosAlterados={async () => {
+              await carregarPastas();
+              await carregarDashboard(pastaRef.current);
+            }}
             importProgresso={importProgresso}
           />
         )}

@@ -387,3 +387,17 @@ ignorados pelo código único.
 
 Depois da importação, os dados aparecem no dashboard e no próprio histórico,
 inclusive no filtro por período.
+
+### Excluir auditorias da nuvem
+
+Somente o papel **acesso total** exclui auditorias. Em **Histórico de
+auditorias**, selecione as linhas e clique em **Excluir**. O aplicativo pede
+confirmação, mostra a quantidade e avisa que a ação não pode ser desfeita.
+
+- Os itens de cada auditoria são removidos junto.
+- Os relatórios que estiverem neste computador ou na pasta da rede **não** são
+  afetados; para apagá-los, use o Windows.
+- Excluir uma pasta **não** exclui auditorias: elas passam para "Sem pasta".
+
+Se precisar apagar direto no Supabase, use **Table Editor → auditorias**; os itens
+saem junto pela chave estrangeira.

@@ -133,3 +133,6 @@ body { overflow: hidden; }
 .historico-filtros .primary{background:var(--blue);color:#fff;height:34px}
 
 .pasta-nova select{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:11px;font-family:inherit;background:#fff;color:var(--navy)}
+
+.mini-btn.perigo{border-color:#f0c2c2;color:#b42318}
+.mini-btn.perigo:hover{border-color:#e08b8b;background:#fff5f5}

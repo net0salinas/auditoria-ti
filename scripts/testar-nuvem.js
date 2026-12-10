@@ -119,6 +119,8 @@ global.fetch = async (url, opcoes = {}) => {
 
   if (url.endsWith('/rest/v1/rpc/mover_auditorias')) return responder(2);
 
+  if (url.endsWith('/rest/v1/rpc/excluir_auditorias')) return responder(2);
+
   if (url.endsWith('/rest/v1/rpc/baixar_auditorias')) {
     return responder([
       {
@@ -329,6 +331,11 @@ async function principal() {
   assert.strictEqual(baixadas[0].pasta, 'Dezembro 2026');
   const pedidoBaixar = chamadas.filter((c) => c.url.endsWith('/rpc/baixar_auditorias')).at(-1);
   assert.deepStrictEqual(pedidoBaixar.corpo, { p_ids: ['aud-1'] });
+
+  const excluidas = await nuvem.excluirAuditorias(config, ['aud-1', 'aud-2']);
+  assert.strictEqual(excluidas, 2);
+  const pedidoExcluir = chamadas.filter((c) => c.url.endsWith('/rpc/excluir_auditorias')).at(-1);
+  assert.deepStrictEqual(pedidoExcluir.corpo, { p_ids: ['aud-1', 'aud-2'] });
 
   // 5. Dashboard.
   const dashboard = await nuvem.dashboard(config, 'pasta-1');
