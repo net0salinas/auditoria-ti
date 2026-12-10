@@ -10,6 +10,34 @@ de funcionalidades.
   versão com a interface original em `electron-win7/` — veja a seção específica.
 - Funciona a partir de um pendrive, sem instalação.
 
+## Novidades
+
+### 1.12.1
+
+- A auditoria registra o usuário logado no aplicativo (**Auditado por**), no
+  relatório, no histórico, no CSV e no Excel. A conta do Windows usada na
+  execução continua registrada em separado.
+- Coluna **Auditado por** no histórico, com ordenação, e no Excel do histórico.
+- Corrige a data da próxima execução na verificação diária.
+- Relatórios não são mais corrompidos por textos contendo `$`.
+- PDF e Excel nunca substituem um arquivo existente: salvam com sufixo `_2`.
+- O Excel do histórico respeita a ordenação escolhida na tela.
+- PDF e Excel da diretoria usam os filtros aplicados, não os digitados.
+
+### 1.12.0
+
+- **Dashboard da diretoria** (aba nova): máquinas auditadas, aprovadas,
+  reprovadas e percentual de aprovação, com filtros de período e pasta, erros
+  mais encontrados, evolução mensal e aprovação por setor. Exporta em PDF e em
+  Excel. Itens em atenção aparecem como aviso e não alteram o percentual.
+- **Sincronização da nuvem para a pasta da rede**: grava somente o que ainda não
+  existe, sem sobrescrever nem apagar arquivos.
+- **Histórico**: download em HTML/JSON (e CSV opcional) com uma pasta por
+  máquina e subpastas por data, exportação para Excel, ordenação por coluna e
+  filtro de situação.
+- **Verificação diária** pelo Agendador de Tarefas do Windows, com a conta de
+  serviço protegida pelo Windows (DPAPI) e registro de cada execução na nuvem.
+
 ## Como funciona
 
 O aplicativo tem duas camadas:
