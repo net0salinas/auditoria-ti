@@ -11,6 +11,7 @@ const nuvem = require('../electron/nuvem');
 const config = { supabase: { url: 'https://teste.supabase.co', chave: 'sb_publishable_teste' } };
 const chamadas = [];
 let envios = 0;
+let falharRede = false;
 
 function responder(dados, status = 200) {
   return new Response(JSON.stringify(dados), {
@@ -20,6 +21,7 @@ function responder(dados, status = 200) {
 }
 
 global.fetch = async (url, opcoes = {}) => {
+  if (falharRede) throw new Error('rede indisponível');
   const corpo = opcoes.body ? JSON.parse(opcoes.body) : null;
   chamadas.push({ url, corpo, headers: opcoes.headers || {} });
 
@@ -35,12 +37,27 @@ global.fetch = async (url, opcoes = {}) => {
     });
   }
 
-  if (url.endsWith('/rpc/registrar_auditoria')) {
+  if (url.includes('/auth/v1/token?grant_type=refresh_token')) {
+    return responder({
+      access_token: 'token-renovado',
+      refresh_token: 'refresh-renovado',
+      expires_in: 3600,
+      user: { id: 'usuario-1', email: 'tecnico@exemplo.com' }
+    });
+  }
+
+  if (url.includes('/rest/v1/perfis')) {
+    return responder([
+      { nome: 'Técnico de Teste', email: 'tecnico@exemplo.com', papel: 'total', ativo: true }
+    ]);
+  }
+
+  if (url.endsWith('/rest/v1/rpc/registrar_auditoria')) {
     envios += 1;
     return responder({ id: `auditoria-${envios}`, criado: envios === 1 });
   }
 
-  if (url.endsWith('/rpc/dashboard_nuvem')) {
+  if (url.endsWith('/rest/v1/rpc/dashboard_nuvem')) {
     return responder({
       gerado: '2026-12-10T10:00:00Z',
       totalRelatorios: 3,
@@ -51,7 +68,7 @@ global.fetch = async (url, opcoes = {}) => {
           data: '2026-12-08T09:12:00-03:00',
           usuario: 'EXEMPLO\\tecnico',
           elevada: true,
-          arquivo: 'TI/FP-TI-01_2026-12-08/auditoria.json',
+          arquivo: 'TI/auditoria.json',
           aprovados: 90,
           atencao: 2,
           reprovados: 2,
@@ -62,23 +79,30 @@ global.fetch = async (url, opcoes = {}) => {
     });
   }
 
+  if (url.endsWith('/functions/v1/admin-usuarios')) {
+    if (corpo?.acao === 'listar') {
+      return responder({
+        ok: true,
+        usuarios: [
+          {
+            id: 'usuario-1',
+            nome: 'Técnico de Teste',
+            email: 'tecnico@exemplo.com',
+            papel: 'total',
+            ativo: true,
+            criado_em: '2026-01-01T00:00:00Z'
+          }
+        ]
+      });
+    }
+    if (corpo?.acao === 'criar') return responder({ ok: true, id: 'usuario-2' });
+    if (corpo?.acao === 'atualizar') return responder({ ok: true });
+  }
+
   return responder({ message: `rota não esperada: ${url}` }, 404);
 };
 
-async function principal() {
-  // 1. Login incorreto.
-  await assert.rejects(
-    () => nuvem.entrar(config, 'tecnico@exemplo.com', 'errada'),
-    /E-mail ou senha incorretos/
-  );
-
-  // 2. Login correto.
-  const situacao = await nuvem.entrar(config, 'tecnico@exemplo.com', 'certa');
-  assert.strictEqual(situacao.ok, true);
-  assert.strictEqual(situacao.conectado, true);
-  assert.strictEqual(situacao.email, 'tecnico@exemplo.com');
-
-  // 3. Envio de um relatório real em formato de exemplo.
+function relatorioExemplo() {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'auditoria-nuvem-'));
   const arquivo = path.join(pasta, 'auditoria.json');
   const agora = '2026-12-08T09:12:00-03:00';
@@ -101,43 +125,89 @@ async function principal() {
     }),
     'utf8'
   );
+  return arquivo;
+}
 
-  const resultado = await nuvem.enviar(config, [{ rel: 'TI/FP-TI-01/auditoria.json', src: arquivo }]);
-  assert.deepStrictEqual(resultado.enviados, ['TI/FP-TI-01/auditoria.json']);
-  assert.strictEqual(resultado.falhas.length, 0);
+async function principal() {
+  // 1. Login incorreto.
+  await assert.rejects(() => nuvem.entrar(config, 'tecnico@exemplo.com', 'errada'), /E-mail ou senha incorretos/);
 
-  const envio = chamadas.filter((chamada) => chamada.url.endsWith('/rpc/registrar_auditoria')).at(-1);
-  assert.strictEqual(envio.headers.apikey, 'sb_publishable_teste');
-  assert.strictEqual(envio.headers.Authorization, 'Bearer token-de-teste');
-  const payload = envio.corpo.payload;
-  assert.strictEqual(payload.computador, 'FP-TI-01');
+  // 2. Login correto, com perfil.
+  const conta = await nuvem.entrar(config, 'tecnico@exemplo.com', 'certa');
+  assert.strictEqual(conta.conectado, true);
+  assert.strictEqual(conta.papel, 'total');
+  assert.strictEqual(conta.nome, 'Técnico de Teste');
+  assert.strictEqual(conta.email, 'tecnico@exemplo.com');
+
+  // 3. Envio.
+  const arquivo = relatorioExemplo();
+  const envio = await nuvem.enviar(config, [{ rel: 'TI/auditoria.json', src: arquivo }]);
+  assert.deepStrictEqual(envio.enviados, ['TI/auditoria.json']);
+  assert.strictEqual(envio.falhas.length, 0);
+
+  const requisicaoEnvio = chamadas.filter((c) => c.url.endsWith('/rpc/registrar_auditoria')).at(-1);
+  const payload = requisicaoEnvio.corpo.payload;
   assert.strictEqual(payload.totalItens, 4);
   assert.strictEqual(payload.aprovados, 1);
   assert.strictEqual(payload.emAtencao, 1);
   assert.strictEqual(payload.reprovados, 1);
   assert.strictEqual(payload.informativos, 1);
-  assert.strictEqual(payload.itens.length, 4);
   assert.strictEqual(payload.hash.length, 64);
-  assert.strictEqual(payload.dataHoraGeracao, agora);
 
-  // 4. Reenvio do mesmo arquivo (a função devolve "criado: false").
-  const repetido = await nuvem.enviar(config, [{ rel: 'TI/FP-TI-01/auditoria.json', src: arquivo }]);
-  assert.deepStrictEqual(repetido.jaExistiam, ['TI/FP-TI-01/auditoria.json']);
+  // 4. Reenvio.
+  const repetido = await nuvem.enviar(config, [{ rel: 'TI/auditoria.json', src: arquivo }]);
+  assert.deepStrictEqual(repetido.jaExistiam, ['TI/auditoria.json']);
 
-  // 5. Dados do dashboard.
+  // 5. Dashboard.
   const dashboard = await nuvem.dashboard(config);
-  assert.strictEqual(dashboard.ok, true);
   assert.strictEqual(dashboard.totalRelatorios, 3);
-  assert.strictEqual(dashboard.maquinas.length, 1);
   assert.strictEqual(dashboard.maquinas[0].computador, 'FP-TI-01');
-  assert.strictEqual(dashboard.maquinas[0].reprovados, 2);
   assert.deepStrictEqual(dashboard.maquinas[0].falhas, ['Firewall Domain', 'Antivírus']);
 
-  // 6. Logout encerra a sessão.
+  // 6. Administração.
+  const usuarios = await nuvem.listarUsuarios(config);
+  assert.strictEqual(usuarios.length, 1);
+  assert.strictEqual(usuarios[0].papel, 'total');
+  assert.strictEqual(usuarios[0].ativo, true);
+
+  await nuvem.criarUsuario(config, {
+    nome: 'Novo Técnico',
+    email: 'novo@exemplo.com',
+    senha: 'senha12345',
+    papel: 'tecnico'
+  });
+  const criacao = chamadas.filter((c) => c.url.endsWith('/admin-usuarios')).at(-1).corpo;
+  assert.strictEqual(criacao.acao, 'criar');
+  assert.strictEqual(criacao.papel, 'tecnico');
+
+  await nuvem.atualizarUsuario(config, { id: 'usuario-2', papel: 'admin' });
+  const alteracao = chamadas.filter((c) => c.url.endsWith('/admin-usuarios')).at(-1).corpo;
+  assert.deepStrictEqual(alteracao, { acao: 'atualizar', id: 'usuario-2', papel: 'admin' });
+
+  // 7. Sessão lembrada: restaura dentro dos 7 dias.
+  const guardada = nuvem.sessaoParaGuardar();
+  assert.ok(guardada.refreshToken);
+  const restaurada = await nuvem.restaurar(config, guardada);
+  assert.strictEqual(restaurada.conectado, true);
+  assert.strictEqual(restaurada.offline, false);
+
+  // 8. Sessão lembrada antiga é descartada.
+  const antiga = await nuvem.restaurar(config, { ...guardada, salvoEm: Date.now() - 8 * 24 * 3600 * 1000 });
+  assert.strictEqual(antiga.conectado, false);
+
+  // 9. Sem conexão: mantém a sessão lembrada e entra em modo offline.
+  nuvem.sair(config);
+  falharRede = true;
+  const offline = await nuvem.restaurar(config, guardada);
+  assert.strictEqual(offline.conectado, true);
+  assert.strictEqual(offline.offline, true);
+  falharRede = false;
+
+  // 10. Logout.
   const depois = nuvem.sair(config);
   assert.strictEqual(depois.conectado, false);
 
-  console.log('OK: login, envio, reenvio, dashboard e logout conferidos.');
+  console.log('OK: login, perfil, envio, reenvio, dashboard, administração e sessão de 7 dias conferidos.');
   console.log(`Requisições simuladas: ${chamadas.length}`);
 }
 

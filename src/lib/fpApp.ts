@@ -54,14 +54,30 @@ export type DashboardData = {
 
 export type InfoAplicativo = { version: string; logo: string };
 
-export type SituacaoNuvem = {
-  ok: boolean;
+export type Papel = 'tecnico' | 'admin' | 'total';
+
+export type Conta = {
+  ok?: boolean;
   message?: string;
   configurada?: boolean;
   conectado?: boolean;
   email?: string;
-  usuarioId?: string;
+  nome?: string;
+  papel?: Papel | '';
+  ativo?: boolean;
+  offline?: boolean;
 };
+
+export type UsuarioSistema = {
+  id: string;
+  nome: string;
+  email: string;
+  papel: Papel;
+  ativo: boolean;
+  criadoEm: string;
+};
+
+export type RespostaUsuarios = Resposta & { usuarios?: UsuarioSistema[] };
 
 export type ProgressoNuvem = {
   feitos: number;
@@ -114,9 +130,23 @@ export type FpApp = {
   openNetworkFolder: (key: string) => Promise<Resposta>;
   repairDomainTrust: () => Promise<Resposta>;
   syncReports: () => Promise<Resposta>;
-  cloudStatus: () => Promise<SituacaoNuvem>;
-  cloudLogin: (email: string, senha: string) => Promise<SituacaoNuvem>;
-  cloudLogout: () => Promise<SituacaoNuvem>;
+  authSituacao: () => Promise<Conta>;
+  authRestaurar: () => Promise<Conta>;
+  authEntrar: (email: string, senha: string) => Promise<Conta>;
+  authSair: () => Promise<Conta>;
+  usuariosListar: () => Promise<RespostaUsuarios>;
+  usuariosCriar: (dados: {
+    nome: string;
+    email: string;
+    senha: string;
+    papel: Papel;
+  }) => Promise<Resposta>;
+  usuariosAtualizar: (dados: {
+    id: string;
+    nome?: string;
+    papel?: Papel;
+    ativo?: boolean;
+  }) => Promise<Resposta>;
   cloudUpload: () => Promise<RespostaEnvioNuvem>;
   cloudDashboard: () => Promise<DadosNuvem>;
   onCloudProgress: (callback: (data: ProgressoNuvem) => void) => void;
@@ -154,9 +184,13 @@ const reserva: FpApp = {
   openNetworkFolder: semAplicativo,
   repairDomainTrust: semAplicativo,
   syncReports: semAplicativo,
-  cloudStatus: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR, configurada: false, conectado: false }),
-  cloudLogin: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
-  cloudLogout: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  authSituacao: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR, conectado: false }),
+  authRestaurar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR, conectado: false }),
+  authEntrar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  authSair: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  usuariosListar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  usuariosCriar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  usuariosAtualizar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   cloudUpload: semAplicativo,
   cloudDashboard: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   onCloudProgress: () => {},

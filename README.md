@@ -109,22 +109,39 @@ com ele, reproduzindo o ambiente do Windows 7.
 
 ## Nuvem (Supabase)
 
-A nuvem é opcional: sem ela, o aplicativo continua funcionando só com os
-relatórios locais. Com ela, as auditorias de todos os técnicos ficam em um só
-lugar e o dashboard soma as duas origens.
+O login é obrigatório para abrir o aplicativo. Ele identifica o técnico, define o
+papel de acesso e libera o envio das auditorias para a base central.
 
 ### 1. Criar as tabelas
 
 No projeto do Supabase, abra **Database → SQL Editor**, cole o conteúdo de
-`supabase/schema.sql` e execute. O script cria as tabelas, as permissões e as
-funções usadas pelo aplicativo. Pode ser executado novamente sem erro.
+`supabase/schema.sql` e execute. O script cria as tabelas, os perfis, as
+permissões e as funções. Pode ser executado novamente sem erro — execute de novo
+sempre que o arquivo for atualizado.
 
-### 2. Criar os logins dos técnicos
+### 2. Definir o primeiro acesso total
 
-Em **Authentication → Users → Add user**, cadastre o e-mail e a senha de cada
-técnico. Não é preciso confirmar o e-mail para uso interno.
+Depois de rodar o script, todo usuário existente vira **técnico**. Promova a sua
+conta para acesso total (troque o e-mail):
 
-### 3. Configurar o aplicativo
+```sql
+update public.perfis set papel = 'total' where email = 'seu@email';
+```
+
+### 3. Publicar a função de administração
+
+Criar usuários exige a chave secreta, que não pode ficar no aplicativo. A função
+`supabase/functions/admin-usuarios/index.ts` roda no servidor e guarda essa chave.
+
+No painel: **Edge Functions → Deploy a new function → Via editor**. Nome
+`admin-usuarios`, cole o arquivo e clique em **Deploy**. As variáveis
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem no
+ambiente das funções.
+
+Sem essa função, o login e o envio continuam funcionando; apenas a tela de
+Administração fica indisponível.
+
+### 4. Configurar o aplicativo
 
 Em **Project Settings → API**, copie a *Project URL* e a chave *publishable* e
 preencha o arquivo local `electron/resources/config.json`:
@@ -136,21 +153,39 @@ preencha o arquivo local `electron/resources/config.json`:
 }
 ```
 
-### 4. Enviar
+### 5. Entrar e enviar
 
-Abra o aplicativo, entre em **Nuvem de auditorias**, informe e-mail e senha e
-clique em **Enviar auditorias novas**. Só as auditorias ainda não enviadas são
-gravadas; as demais são ignoradas. Nada é apagado nem substituído.
+Abra o aplicativo, informe e-mail e senha e clique em **Entrar**. Em **Nuvem de
+auditorias**, clique em **Enviar auditorias novas**. Só as auditorias ainda não
+enviadas são gravadas; as demais são ignoradas. Nada é apagado nem substituído.
+
+### Papéis
+
+| Papel | Pode |
+|---|---|
+| **Técnico** | Auditar, enviar para a nuvem, usar as ferramentas e as ações do Windows (BitLocker, contas e domínio). |
+| **Administrador** | Tudo do técnico e gerenciar usuários técnicos. |
+| **Acesso total** | Tudo, incluindo criar e alterar administradores e acessos totais. |
+
+As permissões são verificadas no banco (RLS) e na função de administração, não
+apenas na tela.
+
+### Sessão e uso sem internet
+
+- O login é lembrado por **7 dias** neste computador. O token fica criptografado
+  na pasta do usuário (DPAPI); a senha nunca é gravada.
+- Sem internet, o aplicativo abre com a sessão lembrada, permite auditar e
+  enviar depois. O envio para a nuvem só acontece com conexão.
+- O primeiro login, naturalmente, exige internet.
 
 ### Como o acesso é protegido
 
-- O login vale apenas enquanto o aplicativo estiver aberto; a senha e o token não
-  são gravados em disco.
+- As políticas do banco exigem perfil **ativo**; desativar um usuário bloqueia a
+  leitura e a gravação imediatamente.
 - A chave `publishable` é pública por natureza: quem tiver a chave, sem login,
-  não lê nem grava nada, porque o script SQL ativa a segurança por linha (RLS) e
-  libera o acesso apenas para usuários autenticados.
-- A chave `secret` (ou `service_role`) dá acesso total e **nunca** deve ser
-  colocada no aplicativo nem no repositório.
+  não lê nem grava nada.
+- A chave `secret` (ou `service_role`) dá acesso total, fica apenas na função do
+  Supabase e **nunca** deve ir para o aplicativo nem para o repositório.
 
 ## Configuração local (obrigatória para a rede da empresa)
 
@@ -209,11 +244,18 @@ anterior sem depender do Git.
 
 ## Testes
 
-O script `scripts/testar-ui.js` abre o aplicativo, percorre as telas, executa uma
-ferramenta de diagnóstico e salva capturas de tela e o log de console:
+O script `scripts/testar-ui.js` abre o aplicativo, valida o login, percorre as
+telas, executa uma ferramenta de diagnóstico e salva capturas de tela e o log de
+console:
 
 ```bash
 npx electron scripts/testar-ui.js
+```
+
+Para testar também o fluxo completo depois do login:
+
+```bash
+FP_TESTE_EMAIL=tecnico@empresa.com.br FP_TESTE_SENHA=senha npx electron scripts/testar-ui.js
 ```
 
 As capturas ficam em `%TEMP%\opencode\smoke`.

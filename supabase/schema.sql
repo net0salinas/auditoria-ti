@@ -2,13 +2,16 @@
 -- Auditoria TI — esquema do banco no Supabase
 --
 -- Como usar: no painel do projeto, abra Database > SQL Editor, cole este
--- arquivo inteiro e execute uma vez. Pode ser executado novamente sem erro
--- (as tabelas, políticas e funções são recriadas).
+-- arquivo inteiro e execute. Pode ser executado novamente sem erro.
 --
 -- Regras aplicadas:
---   - Só usuários autenticados leem ou gravam dados.
+--   - Só usuários autenticados e com perfil ativo leem ou gravam dados.
 --   - Cada auditoria guarda quem a enviou (enviado_por).
 --   - O mesmo arquivo não é gravado duas vezes (coluna hash única).
+--   - Papéis: tecnico, admin e total (acesso total).
+--
+-- Depois de rodar, promova o seu usuário para acesso total:
+--   update public.perfis set papel = 'total' where email = 'seu@email';
 -- ===========================================================================
 
 -- 1. Tabelas ---------------------------------------------------------------
@@ -44,6 +47,18 @@ create table if not exists public.auditoria_itens (
   data_hora    timestamptz
 );
 
+-- Perfil de cada usuário. A senha fica em auth.users; aqui ficam nome e papel.
+create table if not exists public.perfis (
+  id            uuid primary key references auth.users (id) on delete cascade,
+  nome          text,
+  email         text,
+  papel         text not null default 'tecnico'
+                check (papel in ('tecnico', 'admin', 'total')),
+  ativo         boolean not null default true,
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+
 create index if not exists auditorias_computador_data_idx
   on public.auditorias (upper(computador), data_hora_geracao desc);
 
@@ -52,6 +67,8 @@ create index if not exists auditorias_criado_em_idx
 
 create index if not exists auditoria_itens_auditoria_idx
   on public.auditoria_itens (auditoria_id);
+
+create index if not exists perfis_papel_idx on public.perfis (papel);
 
 -- 2. Visão com a auditoria mais recente de cada computador ------------------
 
@@ -74,40 +91,124 @@ select distinct on (upper(a.computador))
 from public.auditorias a
 order by upper(a.computador), a.data_hora_geracao desc nulls last, a.criado_em desc;
 
--- 3. Segurança por linha (RLS) --------------------------------------------
+-- 3. Papel do usuário logado ----------------------------------------------
+
+-- SECURITY DEFINER para poder ser usada nas próprias políticas da tabela perfis.
+create or replace function public.meu_papel()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select p.papel from public.perfis p where p.id = auth.uid() and p.ativo),
+    'nenhum'
+  );
+$$;
+
+revoke all on function public.meu_papel() from public;
+revoke all on function public.meu_papel() from anon;
+grant execute on function public.meu_papel() to authenticated;
+
+-- 4. Segurança por linha (RLS) --------------------------------------------
 
 alter table public.auditorias enable row level security;
 alter table public.auditoria_itens enable row level security;
+alter table public.perfis enable row level security;
 
 drop policy if exists auditorias_leitura on public.auditorias;
 create policy auditorias_leitura on public.auditorias
-  for select to authenticated using (true);
+  for select to authenticated using (public.meu_papel() <> 'nenhum');
 
 drop policy if exists auditorias_insercao on public.auditorias;
 create policy auditorias_insercao on public.auditorias
-  for insert to authenticated with check (enviado_por = auth.uid());
+  for insert to authenticated
+  with check (enviado_por = auth.uid() and public.meu_papel() <> 'nenhum');
 
 drop policy if exists itens_leitura on public.auditoria_itens;
 create policy itens_leitura on public.auditoria_itens
-  for select to authenticated using (true);
+  for select to authenticated using (public.meu_papel() <> 'nenhum');
 
 drop policy if exists itens_insercao on public.auditoria_itens;
 create policy itens_insercao on public.auditoria_itens
   for insert to authenticated
-  with check (exists (
-    select 1 from public.auditorias a
-    where a.id = auditoria_id and a.enviado_por = auth.uid()
-  ));
+  with check (
+    public.meu_papel() <> 'nenhum'
+    and exists (
+      select 1 from public.auditorias a
+      where a.id = auditoria_id and a.enviado_por = auth.uid()
+    )
+  );
 
--- 4. Permissões ------------------------------------------------------------
+-- Cada um vê o próprio perfil; admin e total veem todos.
+drop policy if exists perfis_leitura on public.perfis;
+create policy perfis_leitura on public.perfis
+  for select to authenticated
+  using (id = auth.uid() or public.meu_papel() in ('admin', 'total'));
+
+-- Total altera qualquer perfil; admin altera apenas técnicos (e não pode
+-- transformá-los em admin ou total).
+drop policy if exists perfis_atualizacao on public.perfis;
+create policy perfis_atualizacao on public.perfis
+  for update to authenticated
+  using (
+    public.meu_papel() = 'total'
+    or (public.meu_papel() = 'admin' and papel = 'tecnico')
+  )
+  with check (
+    public.meu_papel() = 'total'
+    or (public.meu_papel() = 'admin' and papel = 'tecnico')
+  );
+
+-- 5. Perfil automático ao criar usuário -----------------------------------
+
+create or replace function public.criar_perfil_novo_usuario()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.perfis (id, nome, email, papel, ativo)
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data ->> 'nome', ''), split_part(new.email, '@', 1)),
+    new.email,
+    'tecnico',
+    true
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists ao_criar_usuario on auth.users;
+create trigger ao_criar_usuario
+  after insert on auth.users
+  for each row execute function public.criar_perfil_novo_usuario();
+
+-- Perfis para usuários que já existiam antes deste script.
+insert into public.perfis (id, nome, email, papel, ativo)
+select
+  u.id,
+  coalesce(nullif(u.raw_user_meta_data ->> 'nome', ''), split_part(u.email, '@', 1)),
+  u.email,
+  'tecnico',
+  true
+from auth.users u
+on conflict (id) do nothing;
+
+-- 6. Permissões de tabela --------------------------------------------------
 
 grant usage on schema public to authenticated;
 grant select, insert on public.auditorias to authenticated;
 grant select, insert on public.auditoria_itens to authenticated;
 grant usage, select on sequence public.auditoria_itens_id_seq to authenticated;
 grant select on public.ultimas_auditorias to authenticated;
+grant select, update on public.perfis to authenticated;
 
--- 5. Envio de uma auditoria (grava o cabeçalho e os itens de uma vez) ------
+-- 7. Envio de uma auditoria (grava o cabeçalho e os itens de uma vez) ------
 
 create or replace function public.registrar_auditoria(payload jsonb)
 returns jsonb
@@ -116,13 +217,16 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_hash    text := nullif(payload ->> 'hash', '');
-  v_id      uuid;
-  v_criado  boolean := true;
-  v_item    jsonb;
+  v_hash   text := nullif(payload ->> 'hash', '');
+  v_id     uuid;
+  v_item   jsonb;
 begin
   if v_hash is null then
     raise exception 'Hash da auditoria ausente.';
+  end if;
+
+  if not exists (select 1 from public.perfis p where p.id = auth.uid() and p.ativo) then
+    raise exception 'Usuário sem perfil ativo.';
   end if;
 
   insert into public.auditorias (
@@ -151,7 +255,6 @@ begin
 
   if v_id is null then
     select id into v_id from public.auditorias where hash = v_hash;
-    v_criado := false;
     return jsonb_build_object('id', v_id, 'criado', false);
   end if;
 
@@ -175,7 +278,7 @@ revoke all on function public.registrar_auditoria(jsonb) from public;
 revoke all on function public.registrar_auditoria(jsonb) from anon;
 grant execute on function public.registrar_auditoria(jsonb) to authenticated;
 
--- 6. Dados consolidados para o dashboard ---------------------------------
+-- 8. Dados consolidados para o dashboard ---------------------------------
 
 create or replace function public.dashboard_nuvem()
 returns jsonb

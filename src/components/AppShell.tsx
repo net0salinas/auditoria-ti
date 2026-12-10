@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import AdminView from './AdminView';
 import AuditView from './AuditView';
 import CloudView from './CloudView';
 import DashboardView from './DashboardView';
@@ -9,15 +10,15 @@ import ReportsView from './ReportsView';
 import ToolsView from './ToolsView';
 import {
   getFpApp,
+  type Conta,
   type DadosNuvem,
   type ProgressoNuvem,
-  type Resposta,
-  type SituacaoNuvem
+  type Resposta
 } from '@/lib/fpApp';
 import { mesclarMaquinas, resumoLocal, resumoNuvem, type MaquinaResumo } from '@/lib/resumo';
 import { TOOL_META, type ToolKey } from '@/lib/tools';
 
-type Pagina = 'home' | 'audit' | 'reports' | 'cloud' | 'tools' | 'office';
+type Pagina = 'home' | 'audit' | 'reports' | 'cloud' | 'tools' | 'office' | 'admin';
 
 const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   home: {
@@ -35,6 +36,10 @@ const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   cloud: {
     titulo: 'Nuvem de auditorias',
     subtitulo: 'Envie as auditorias para a base central e consulte o parque inteiro.'
+  },
+  admin: {
+    titulo: 'Administração de usuários',
+    subtitulo: 'Crie os logins dos técnicos e defina os papéis de acesso.'
   },
   tools: {
     titulo: 'Ferramentas de diagnóstico',
@@ -118,7 +123,15 @@ function SideTool({ icone, titulo, descricao, onClick, desabilitado }: SideToolP
   );
 }
 
-export default function AppShell() {
+export default function AppShell({
+  conta,
+  aviso,
+  onSair
+}: {
+  conta: Conta;
+  aviso: string;
+  onSair: () => void;
+}) {
   const [pagina, setPagina] = useState<Pagina>('home');
 
   // Dashboard
@@ -131,8 +144,6 @@ export default function AppShell() {
   const [erroDashboard, setErroDashboard] = useState<string | null>(null);
 
   // Nuvem
-  const [nuvemSituacao, setNuvemSituacao] = useState<SituacaoNuvem | null>(null);
-  const [nuvemEntrando, setNuvemEntrando] = useState(false);
   const [nuvemEnviando, setNuvemEnviando] = useState(false);
   const [nuvemProgresso, setNuvemProgresso] = useState<ProgressoNuvem | null>(null);
   const [nuvemResultado, setNuvemResultado] = useState('');
@@ -162,12 +173,9 @@ export default function AppShell() {
     setErroDashboard(null);
     const app = getFpApp();
     try {
-      const situacao = await app.cloudStatus();
-      setNuvemSituacao(situacao);
-
       const [local, nuvem] = await Promise.all([
         app.getDashboardData(),
-        situacao.conectado ? app.cloudDashboard() : Promise.resolve({ ok: false } as DadosNuvem)
+        conta.offline ? Promise.resolve({ ok: false, message: 'Sem conexão.' } as DadosNuvem) : app.cloudDashboard()
       ]);
 
       if (!local.ok) throw new Error(local.message || 'Não foi possível ler os relatórios.');
@@ -184,12 +192,9 @@ export default function AppShell() {
       if (nuvem.ok) {
         setNuvemTotal(Number(nuvem.totalRelatorios) || 0);
         setNuvemErro(null);
-      } else if (situacao.conectado) {
-        setNuvemTotal(0);
-        setNuvemErro(nuvem.message || 'Não foi possível ler os dados da nuvem.');
       } else {
         setNuvemTotal(0);
-        setNuvemErro(null);
+        setNuvemErro(conta.offline ? null : nuvem.message || 'Não foi possível ler os dados da nuvem.');
       }
 
       setCarregado(true);
@@ -198,7 +203,7 @@ export default function AppShell() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [conta.offline]);
 
   const iniciado = useRef(false);
   useEffect(() => {
@@ -323,33 +328,6 @@ export default function AppShell() {
     }
   }
 
-  async function entrarNaNuvem(email: string, senha: string): Promise<string | null> {
-    setNuvemEntrando(true);
-    setNuvemResultado('');
-    try {
-      const resposta = await getFpApp().cloudLogin(email, senha);
-      setNuvemSituacao(resposta);
-      if (!resposta.ok) return resposta.message || 'Não foi possível entrar na nuvem.';
-      await carregarDashboard();
-      return null;
-    } catch (falha) {
-      return falha instanceof Error ? falha.message : String(falha);
-    } finally {
-      setNuvemEntrando(false);
-    }
-  }
-
-  async function sairDaNuvem() {
-    try {
-      const resposta = await getFpApp().cloudLogout();
-      setNuvemSituacao(resposta);
-    } finally {
-      setNuvemProgresso(null);
-      setNuvemResultado('');
-      await carregarDashboard();
-    }
-  }
-
   async function enviarParaNuvem() {
     setNuvemEnviando(true);
     setNuvemResultado('');
@@ -418,6 +396,14 @@ export default function AppShell() {
         >
           <span>☁</span> Nuvem de auditorias
         </button>
+        {conta.papel !== 'tecnico' ? (
+          <button
+            className={pagina === 'admin' ? 'nav active' : 'nav'}
+            onClick={() => abrirPagina('admin')}
+          >
+            <span>♙</span> Administração
+          </button>
+        ) : null}
 
         <div className="side-label group-label">FERRAMENTAS DE TI</div>
 
@@ -531,7 +517,19 @@ export default function AppShell() {
         </details>
 
         <div className="sidebar-bottom">
-          <span className="dot" /> Aplicativo portátil · sem instalação
+          <div className="conta-ativa">
+            <b>{conta.nome || conta.email}</b>
+            <small>
+              {conta.papel === 'total'
+                ? 'Acesso total'
+                : conta.papel === 'admin'
+                  ? 'Administrador'
+                  : 'Técnico'}
+            </small>
+          </div>
+          <button className="sair-conta" onClick={onSair}>
+            Sair
+          </button>
           <br />
           <small>AUDITORIA TI · VERSÃO 1.11.0</small>
         </div>
@@ -546,11 +544,17 @@ export default function AppShell() {
           </div>
           <div className="header-right">
             <span className="live">
-              <i /> {nuvemSituacao?.conectado ? 'Local + nuvem' : 'Dados locais'}
+              <i /> {conta.offline ? 'Sessão lembrada' : 'Local + nuvem'}
             </span>
             <span className="version">VERSÃO 1.11.0</span>
           </div>
         </header>
+
+        {conta.offline ? (
+          <div className="offline-banner">
+            {aviso || 'Sem conexão com a nuvem. Usando a sessão lembrada; as auditorias podem ser enviadas depois.'}
+          </div>
+        ) : null}
 
         {pagina === 'home' && (
           <DashboardView
@@ -560,7 +564,7 @@ export default function AppShell() {
             errosArquivos={errosArquivos}
             atualizadoEm={atualizadoEm}
             nuvem={{
-              conectado: Boolean(nuvemSituacao?.conectado),
+              conectado: !conta.offline,
               total: nuvemTotal,
               erro: nuvemErro
             }}
@@ -598,16 +602,15 @@ export default function AppShell() {
 
         {pagina === 'cloud' && (
           <CloudView
-            situacao={nuvemSituacao}
-            entrando={nuvemEntrando}
+            conta={conta}
             enviando={nuvemEnviando}
             progresso={nuvemProgresso}
             resultado={nuvemResultado}
-            onEntrar={entrarNaNuvem}
-            onSair={sairDaNuvem}
             onEnviar={() => void enviarParaNuvem()}
           />
         )}
+
+        {pagina === 'admin' && conta.papel !== 'tecnico' ? <AdminView conta={conta} /> : null}
 
         {pagina === 'tools' && <ToolsView key={ferramenta ?? 'nenhuma'} tool={ferramenta} />}
 

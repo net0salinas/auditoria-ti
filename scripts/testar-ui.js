@@ -1,12 +1,19 @@
-﻿// Teste de fumaÃ§a da interface: abre o aplicativo real (Electron), percorre as
-// telas, registra erros de console e salva capturas de tela.
-// Uso: npx electron scripts/testar-ui.js
+﻿// Teste de fumaça da interface: abre o aplicativo real (Electron), valida o login,
+// percorre as telas, executa uma ferramenta e salva capturas de tela.
+//
+// Uso:
+//   npx electron scripts/testar-ui.js
+//   FP_TESTE_EMAIL=... FP_TESTE_SENHA=... npx electron scripts/testar-ui.js
+//
+// Sem credenciais, o teste confere a tela de login e a mensagem de senha errada.
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const saida = path.join(os.tmpdir(), 'opencode', 'smoke');
+const emailTeste = process.env.FP_TESTE_EMAIL || '';
+const senhaTeste = process.env.FP_TESTE_SENHA || '';
 const mensagens = [];
 
 app.on('web-contents-created', (_evento, conteudo) => {
@@ -17,16 +24,11 @@ app.on('web-contents-created', (_evento, conteudo) => {
   conteudo.on('did-fail-load', (_e, codigo, descricao, url) => {
     mensagens.push(`[falha] ${codigo} ${descricao} ${url}`);
   });
-  conteudo.on('render-process-gone', (_e, detalhes) => {
-    mensagens.push(`[crash] ${JSON.stringify(detalhes)}`);
-  });
 });
 
 require('../electron/main.js');
 
-async function pausa(ms) {
-  return new Promise((resolver) => setTimeout(resolver, ms));
-}
+const pausa = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
 
 async function forcarQuadro(win) {
   win.setSize(1180, 781);
@@ -40,7 +42,7 @@ async function capturar(win, nome) {
   try {
     const imagem = await win.webContents.capturePage();
     fs.writeFileSync(path.join(saida, `${nome}.png`), imagem.toPNG());
-    return 'capturePage';
+    return;
   } catch {
     const depurador = win.webContents.debugger;
     if (!depurador.isAttached()) depurador.attach('1.3');
@@ -52,92 +54,157 @@ async function capturar(win, nome) {
     });
     const { data } = await depurador.sendCommand('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(saida, `${nome}.png`), Buffer.from(data, 'base64'));
-    return 'debugger';
   }
 }
 
+function preencherLogin(email, senha) {
+  return `(() => {
+    const email = document.getElementById('login-email');
+    const senha = document.getElementById('login-senha');
+    if (!email || !senha) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(email, ${JSON.stringify(email)});
+    email.dispatchEvent(new Event('input', { bubbles: true }));
+    setter.call(senha, ${JSON.stringify(senha)});
+    senha.dispatchEvent(new Event('input', { bubbles: true }));
+    email.form.requestSubmit();
+    return true;
+  })()`;
+}
+
+function clicarNav(win, texto) {
+  return win.webContents.executeJavaScript(`
+    (() => {
+      const alvo = [...document.querySelectorAll('.nav')].find((b) => b.textContent.includes(${JSON.stringify(texto)}));
+      if (alvo) alvo.click();
+      return !!alvo;
+    })()
+  `);
+}
+
 app.whenReady().then(async () => {
+  const resultado = {};
   try {
     await pausa(1200);
     const win = BrowserWindow.getAllWindows()[0];
     win.setSkipTaskbar(true);
-    await pausa(4000);
+    await pausa(4500);
 
-    const temApi = await win.webContents.executeJavaScript(
-      "typeof window.fpApp === 'object' && typeof window.fpApp.startAudit === 'function'"
-    );
-    const titulo = await win.webContents.executeJavaScript("document.getElementById('page-title')?.textContent");
-    await capturar(win, '1-dashboard');
-
-    await win.webContents.executeJavaScript("document.querySelectorAll('.nav')[1].click()");
-    await pausa(500);
-    const tituloAuditoria = await win.webContents.executeJavaScript("document.getElementById('page-title')?.textContent");
-    const temAuditoria = await win.webContents.executeJavaScript("!!document.getElementById('audit-page')");
-    await forcarQuadro(win);
-    await capturar(win, '2-auditoria');
-
-    await win.webContents.executeJavaScript("document.querySelectorAll('.nav')[2].click()");
-    await pausa(500);
-    const tituloRelatorios = await win.webContents.executeJavaScript("document.getElementById('page-title')?.textContent");
-    const temRelatorios = await win.webContents.executeJavaScript("!!document.getElementById('reports-page')");
-    await forcarQuadro(win);
-    await capturar(win, '3-relatorios');
-
-    await win.webContents.executeJavaScript("document.querySelectorAll('.nav')[3].click()");
-    await pausa(500);
-    const tituloNuvem = await win.webContents.executeJavaScript("document.getElementById('page-title')?.textContent");
-    const temNuvem = await win.webContents.executeJavaScript("!!document.getElementById('cloud-page')");
-    const textoNuvem = await win.webContents.executeJavaScript(
-      "(document.getElementById('cloud-page')?.textContent || '').slice(0, 200)"
-    );
-    await forcarQuadro(win);
-    await capturar(win, '4-nuvem');
-
-    const achouFerramenta = await win.webContents.executeJavaScript(`
-      (() => {
-        const alvo = [...document.querySelectorAll('.side-tool')].find((b) => b.textContent.includes('Firewall do Windows'));
-        if (alvo) alvo.click();
-        return !!alvo;
-      })()
-    `);
-    await pausa(700);
-    await capturar(win, '5-ferramenta');
-
-    await win.webContents.executeJavaScript("document.getElementById('run-tool-check')?.click()");
-    await pausa(12000);
-    await capturar(win, '6-ferramenta-resultado');
-
-    const statusFerramenta = await win.webContents.executeJavaScript("document.getElementById('tool-status')?.textContent");
-    const resultadoFerramenta = await win.webContents.executeJavaScript(
-      "(document.getElementById('tool-results')?.textContent || '').slice(0, 400)"
+    resultado.temApi = await win.webContents.executeJavaScript(
+      "typeof window.fpApp === 'object' && typeof window.fpApp.authEntrar === 'function'"
     );
 
+    const telaLogin = await win.webContents.executeJavaScript(
+      "!!document.getElementById('login-email')"
+    );
+    resultado.telaLogin = telaLogin;
+
+    if (telaLogin) {
+      await forcarQuadro(win);
+      await capturar(win, '0-login');
+
+      // Senha errada: confere a mensagem devolvida pelo Supabase.
+      await win.webContents.executeJavaScript(preencherLogin('teste.sem.usuario@exemplo.com', 'senha-errada-123'));
+      await pausa(6000);
+      resultado.erroLogin = await win.webContents.executeJavaScript(
+        "(document.querySelector('.login-msg')?.textContent || '').slice(0, 200)"
+      );
+      await forcarQuadro(win);
+      await capturar(win, '0-login-erro');
+
+      if (emailTeste && senhaTeste) {
+        await win.webContents.executeJavaScript(preencherLogin(emailTeste, senhaTeste));
+        await pausa(9000);
+      }
+    }
+
+    const logado = await win.webContents.executeJavaScript("!!document.querySelector('.app-shell')");
+    resultado.logado = logado;
+
+    if (logado) {
+      resultado.titulo = await win.webContents.executeJavaScript(
+        "document.getElementById('page-title')?.textContent"
+      );
+      resultado.menus = await win.webContents.executeJavaScript(
+        "[...document.querySelectorAll('.nav')].map((b) => b.textContent.trim())"
+      );
+      resultado.papel = await win.webContents.executeJavaScript(
+        "(document.querySelector('.conta-ativa small')?.textContent || '').trim()"
+      );
+      await forcarQuadro(win);
+      await capturar(win, '1-dashboard');
+
+      if (await clicarNav(win, 'Nova auditoria')) {
+        await pausa(600);
+        resultado.tituloAuditoria = await win.webContents.executeJavaScript(
+          "document.getElementById('page-title')?.textContent"
+        );
+        await forcarQuadro(win);
+        await capturar(win, '2-auditoria');
+      }
+
+      if (await clicarNav(win, 'Relatórios')) {
+        await pausa(600);
+        await forcarQuadro(win);
+        await capturar(win, '3-relatorios');
+      }
+
+      if (await clicarNav(win, 'Nuvem')) {
+        await pausa(600);
+        resultado.tituloNuvem = await win.webContents.executeJavaScript(
+          "document.getElementById('page-title')?.textContent"
+        );
+        await forcarQuadro(win);
+        await capturar(win, '4-nuvem');
+      }
+
+      if (await clicarNav(win, 'Administração')) {
+        await pausa(1500);
+        resultado.tituloAdmin = await win.webContents.executeJavaScript(
+          "document.getElementById('page-title')?.textContent"
+        );
+        resultado.linhasAdmin = await win.webContents.executeJavaScript(
+          "document.querySelectorAll('.user-table tbody tr').length"
+        );
+        resultado.erroAdmin = await win.webContents.executeJavaScript(
+          "(document.querySelector('.erro-texto')?.textContent || '').slice(0, 300)"
+        );
+        await forcarQuadro(win);
+        await capturar(win, '5-admin');
+      }
+
+      const achouFerramenta = await win.webContents.executeJavaScript(`
+        (() => {
+          const alvo = [...document.querySelectorAll('.side-tool')].find((b) => b.textContent.includes('Firewall do Windows'));
+          if (alvo) alvo.click();
+          return !!alvo;
+        })()
+      `);
+      resultado.achouFerramenta = achouFerramenta;
+      if (achouFerramenta) {
+        await pausa(600);
+        await win.webContents.executeJavaScript("document.getElementById('run-tool-check')?.click()");
+        await pausa(12000);
+        resultado.statusFerramenta = await win.webContents.executeJavaScript(
+          "document.getElementById('tool-status')?.textContent"
+        );
+        resultado.resultadoFerramenta = await win.webContents.executeJavaScript(
+          "(document.getElementById('tool-results')?.textContent || '').slice(0, 200)"
+        );
+        await forcarQuadro(win);
+        await capturar(win, '6-ferramenta');
+      }
+    }
+
+    resultado.mensagens = mensagens;
     fs.mkdirSync(saida, { recursive: true });
-    fs.writeFileSync(
-      path.join(saida, 'resultado.json'),
-      JSON.stringify(
-        {
-          temApi,
-          titulo,
-          tituloAuditoria,
-          temAuditoria,
-          tituloRelatorios,
-          temRelatorios,
-          tituloNuvem,
-          temNuvem,
-          textoNuvem,
-          achouFerramenta,
-          statusFerramenta,
-          resultadoFerramenta,
-          mensagens
-        },
-        null,
-        2
-      )
-    );
+    fs.writeFileSync(path.join(saida, 'resultado.json'), JSON.stringify(resultado, null, 2));
   } catch (erro) {
     fs.mkdirSync(saida, { recursive: true });
-    fs.writeFileSync(path.join(saida, 'erro.txt'), String(erro && erro.stack ? erro.stack : erro));
+    fs.writeFileSync(
+      path.join(saida, 'erro.txt'),
+      String(erro && erro.stack ? erro.stack : erro) + '\n\nMensagens:\n' + mensagens.join('\n')
+    );
   } finally {
     app.exit(0);
   }

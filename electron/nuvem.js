@@ -1,6 +1,6 @@
 'use strict';
-// Integração com o Supabase: login do técnico, envio das auditorias e leitura
-// dos dados consolidados da nuvem.
+// Integração com o Supabase: login do técnico, perfil, envio das auditorias,
+// leitura dos dados consolidados e administração de usuários.
 //
 // Usa a API REST do Supabase por fetch, sem bibliotecas externas, para manter o
 // aplicativo portátil sem dependências em tempo de execução.
@@ -8,6 +8,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 
 const STATUS_INVALIDO = /^(NAO INFORMADO|NÃO INFORMADO|NONE|NULL)$/i;
+const VALIDADE_SESSAO_MS = 7 * 24 * 60 * 60 * 1000;
 let sessao = null;
 
 const limpar = (valor) => {
@@ -41,7 +42,11 @@ async function requisitar(url, opcoes) {
   try {
     resposta = await fetch(url, opcoes);
   } catch (falha) {
-    throw new Error(`Sem conexão com a nuvem. Verifique a internet e o endereço do Supabase. (${falha.message})`);
+    const erro = new Error(
+      `Sem conexão com a nuvem. Verifique a internet e o endereço do Supabase. (${falha.message})`
+    );
+    erro.codigo = 'rede';
+    throw erro;
   }
   const texto = await resposta.text();
   let dados = null;
@@ -55,22 +60,21 @@ async function requisitar(url, opcoes) {
 
 function descreverErro(dados, status, contexto) {
   const detalhe =
-    dados?.error_description || dados?.msg || dados?.message || dados?.error || dados?.mensagemBruta || '';
+    dados?.error_description ||
+    dados?.msg ||
+    dados?.message ||
+    dados?.mensagem ||
+    dados?.error ||
+    dados?.mensagemBruta ||
+    '';
   const texto = String(detalhe);
-  if (status === 400 && /invalid login credentials/i.test(texto)) {
-    return 'E-mail ou senha incorretos.';
-  }
-  if (status === 400 && /email not confirmed/i.test(texto)) {
-    return 'O e-mail ainda não foi confirmado no Supabase.';
-  }
-  if (status === 429) {
-    return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
-  }
-  if (status === 401 || status === 403) {
-    return `${contexto}: acesso negado. Faça login novamente.${texto ? ` (${texto})` : ''}`;
-  }
+
+  if (status === 400 && /invalid login credentials/i.test(texto)) return 'E-mail ou senha incorretos.';
+  if (status === 400 && /email not confirmed/i.test(texto)) return 'O e-mail ainda não foi confirmado no Supabase.';
+  if (status === 429) return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
+  if (status === 401 || status === 403) return `${contexto}: acesso negado.${texto ? ` (${texto})` : ''}`;
   if (status === 404) {
-    return `${contexto}: recurso não encontrado. Confira o endereço do Supabase e se o script SQL foi executado.`;
+    return `${contexto}: recurso não encontrado. Confira o endereço do Supabase, se o script SQL foi executado e se a função admin-usuarios foi publicada.`;
   }
   return `${contexto}: ${texto || `erro ${status}`}`;
 }
@@ -81,7 +85,11 @@ function montarSessao(dados, emailInformado) {
     refreshToken: dados.refresh_token,
     expiraEm: Date.now() + (Number(dados.expires_in) || 3600) * 1000,
     email: dados.user?.email || emailInformado,
-    usuarioId: dados.user?.id || ''
+    usuarioId: dados.user?.id || '',
+    nome: '',
+    papel: '',
+    ativo: true,
+    offline: false
   };
 }
 
@@ -89,10 +97,70 @@ function situacao(config) {
   return {
     ok: true,
     configurada: configurada(config),
-    conectado: Boolean(sessao && sessao.accessToken),
+    conectado: Boolean(sessao?.usuarioId),
     email: sessao?.email || '',
-    usuarioId: sessao?.usuarioId || ''
+    nome: sessao?.nome || '',
+    papel: sessao?.papel || '',
+    ativo: sessao?.ativo !== false,
+    offline: Boolean(sessao?.offline)
   };
+}
+
+function sessaoParaGuardar() {
+  if (!sessao?.refreshToken || !sessao?.usuarioId) return null;
+  return {
+    refreshToken: sessao.refreshToken,
+    email: sessao.email,
+    nome: sessao.nome,
+    papel: sessao.papel,
+    usuarioId: sessao.usuarioId,
+    salvoEm: Date.now()
+  };
+}
+
+async function renovarSessao(config) {
+  if (!sessao?.refreshToken) throw new Error('Sessão expirada. Faça login novamente.');
+  const { ok, status, dados } = await requisitar(
+    `${urlBase(config)}/auth/v1/token?grant_type=refresh_token`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: chavePublica(config) },
+      body: JSON.stringify({ refresh_token: sessao.refreshToken })
+    }
+  );
+  if (!ok) {
+    const erro = new Error(descreverErro(dados, status, 'Sessão expirada'));
+    sessao = null;
+    throw erro;
+  }
+  const anterior = sessao;
+  sessao = { ...montarSessao(dados || {}, anterior.email), nome: anterior.nome, papel: anterior.papel };
+  return sessao;
+}
+
+async function garantirSessao(config) {
+  if (!sessao?.refreshToken && !sessao?.accessToken) {
+    throw new Error('Faça login para acessar a nuvem.');
+  }
+  if (sessao.accessToken && Date.now() < sessao.expiraEm - 60000) return sessao;
+  return renovarSessao(config);
+}
+
+async function buscarPerfil(config, id) {
+  const atual = await garantirSessao(config);
+  const alvo = id || atual.usuarioId;
+  const { ok, status, dados } = await requisitar(
+    `${urlBase(config)}/rest/v1/perfis?select=nome,email,papel,ativo&id=eq.${encodeURIComponent(alvo)}&limit=1`,
+    {
+      headers: {
+        apikey: chavePublica(config),
+        Authorization: `Bearer ${atual.accessToken}`
+      }
+    }
+  );
+  if (!ok) throw new Error(descreverErro(dados, status, 'Não foi possível ler o perfil'));
+  const perfil = Array.isArray(dados) ? dados[0] : null;
+  return perfil || null;
 }
 
 async function entrar(config, email, senha) {
@@ -111,36 +179,77 @@ async function entrar(config, email, senha) {
 
   if (!ok) throw new Error(descreverErro(dados, status, 'Não foi possível entrar'));
   sessao = montarSessao(dados || {}, login);
+
+  const perfil = await buscarPerfil(config);
+  if (!perfil) {
+    sessao = null;
+    throw new Error(
+      'Login aceito, mas o perfil não foi encontrado. Execute o script supabase/schema.sql no projeto.'
+    );
+  }
+  if (!perfil.ativo) {
+    sessao = null;
+    throw new Error('Seu perfil está inativo. Fale com o administrador.');
+  }
+
+  sessao.nome = perfil.nome || login;
+  sessao.papel = perfil.papel || 'tecnico';
+  sessao.ativo = true;
   return situacao(config);
+}
+
+async function restaurar(config, salvo) {
+  if (!configurada(config)) return { ok: true, configurada: false, conectado: false };
+  if (!salvo?.refreshToken || !salvo?.usuarioId) return { ...situacao(config), conectado: false };
+
+  const idade = Date.now() - Number(salvo.salvoEm || 0);
+  if (!Number.isFinite(idade) || idade > VALIDADE_SESSAO_MS) {
+    return { ...situacao(config), conectado: false, message: 'A sessão lembrada expirou. Entre novamente.' };
+  }
+
+  sessao = {
+    accessToken: '',
+    refreshToken: salvo.refreshToken,
+    expiraEm: 0,
+    email: salvo.email || '',
+    usuarioId: salvo.usuarioId,
+    nome: salvo.nome || '',
+    papel: salvo.papel || 'tecnico',
+    ativo: true,
+    offline: false
+  };
+
+  try {
+    await renovarSessao(config);
+    const perfil = await buscarPerfil(config);
+    if (!perfil) {
+      sessao = null;
+      return { ok: true, conectado: false, message: 'Perfil não encontrado. Entre novamente.' };
+    }
+    if (!perfil.ativo) {
+      sessao = null;
+      return { ok: true, conectado: false, message: 'Seu perfil está inativo.' };
+    }
+    sessao.nome = perfil.nome || sessao.email;
+    sessao.papel = perfil.papel || 'tecnico';
+    return situacao(config);
+  } catch (falha) {
+    if (falha.codigo === 'rede') {
+      // Sem internet: mantém a sessão lembrada para o técnico poder auditar.
+      sessao.offline = true;
+      return {
+        ...situacao(config),
+        message: 'Sem conexão com a nuvem. Usando a sessão lembrada neste computador.'
+      };
+    }
+    sessao = null;
+    return { ok: true, conectado: false, message: 'A sessão expirou. Entre novamente.' };
+  }
 }
 
 function sair(config) {
   sessao = null;
   return situacao(config);
-}
-
-async function renovarSessao(config) {
-  if (!sessao?.refreshToken) throw new Error('Sessão expirada. Faça login novamente.');
-  const { ok, status, dados } = await requisitar(
-    `${urlBase(config)}/auth/v1/token?grant_type=refresh_token`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: chavePublica(config) },
-      body: JSON.stringify({ refresh_token: sessao.refreshToken })
-    }
-  );
-  if (!ok) {
-    sessao = null;
-    throw new Error(descreverErro(dados, status, 'Sessão expirada'));
-  }
-  sessao = montarSessao(dados || {}, sessao.email);
-  return sessao;
-}
-
-async function garantirSessao(config) {
-  if (!sessao?.accessToken) throw new Error('Faça login para acessar a nuvem.');
-  if (Date.now() < sessao.expiraEm - 60000) return sessao;
-  return renovarSessao(config);
 }
 
 async function chamarFuncao(config, nome, corpo) {
@@ -162,6 +271,29 @@ async function chamarFuncao(config, nome, corpo) {
     resultado = await enviar();
   }
   if (!resultado.ok) throw new Error(descreverErro(resultado.dados, resultado.status, 'Falha na nuvem'));
+  return resultado.dados;
+}
+
+async function chamarAdministracao(config, corpo) {
+  exigirConfiguracao(config);
+  await garantirSessao(config);
+  const enviar = () =>
+    requisitar(`${urlBase(config)}/functions/v1/admin-usuarios`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: chavePublica(config),
+        Authorization: `Bearer ${sessao.accessToken}`
+      },
+      body: JSON.stringify(corpo)
+    });
+
+  let resultado = await enviar();
+  if (resultado.status === 401) {
+    await renovarSessao(config);
+    resultado = await enviar();
+  }
+  if (!resultado.ok) throw new Error(descreverErro(resultado.dados, resultado.status, 'Falha na administração'));
   return resultado.dados;
 }
 
@@ -252,4 +384,48 @@ async function dashboard(config) {
   };
 }
 
-module.exports = { situacao, entrar, sair, enviar, dashboard, configurada };
+async function listarUsuarios(config) {
+  const dados = await chamarAdministracao(config, { acao: 'listar' });
+  return (Array.isArray(dados?.usuarios) ? dados.usuarios : []).map((usuario) => ({
+    id: String(usuario?.id || ''),
+    nome: String(usuario?.nome || ''),
+    email: String(usuario?.email || ''),
+    papel: String(usuario?.papel || 'tecnico'),
+    ativo: Boolean(usuario?.ativo),
+    criadoEm: String(usuario?.criado_em || '')
+  }));
+}
+
+async function criarUsuario(config, dados) {
+  return chamarAdministracao(config, {
+    acao: 'criar',
+    nome: String(dados?.nome || '').trim(),
+    email: String(dados?.email || '').trim(),
+    senha: String(dados?.senha || ''),
+    papel: String(dados?.papel || 'tecnico')
+  });
+}
+
+async function atualizarUsuario(config, dados) {
+  return chamarAdministracao(config, {
+    acao: 'atualizar',
+    id: String(dados?.id || ''),
+    ...(dados?.nome !== undefined ? { nome: String(dados.nome) } : {}),
+    ...(dados?.papel !== undefined ? { papel: String(dados.papel) } : {}),
+    ...(dados?.ativo !== undefined ? { ativo: Boolean(dados.ativo) } : {})
+  });
+}
+
+module.exports = {
+  situacao,
+  entrar,
+  restaurar,
+  sair,
+  sessaoParaGuardar,
+  enviar,
+  dashboard,
+  listarUsuarios,
+  criarUsuario,
+  atualizarUsuario,
+  configurada
+};

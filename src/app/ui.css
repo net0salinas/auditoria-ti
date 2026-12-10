@@ -21,3 +21,48 @@ footer span:last-child{color:#a3afbd;font-size:9px}
 .cloud-account b{font-size:12px;color:var(--navy)}
 .cloud-account small{font-size:10px;color:var(--muted)}
 .cloud-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px}
+
+/* Login, conta e administração */
+.login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#064783 0%,#0b2b4a 100%);padding:26px}
+.login-card{width:100%;max-width:390px;background:#fff;border-radius:16px;padding:30px;box-shadow:0 24px 60px #00000045}
+.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.login-brand img{width:46px;height:46px;border-radius:10px}
+.login-brand strong{display:block;font-size:15px;color:var(--navy)}
+.login-brand span{font-size:9px;letter-spacing:1.4px;color:var(--muted);font-weight:700}
+.login-card h1{font-size:20px;margin:0 0 6px;color:var(--navy)}
+.login-card p.sub{margin:0 0 18px;font-size:11px;color:var(--muted)}
+.login-card .cloud-form{max-width:none}
+.login-msg{font-size:10px;color:#b42318;margin-top:12px;line-height:1.5}
+.login-info{font-size:10px;color:#7a5b12;background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:10px 12px;margin-bottom:16px;line-height:1.6}
+.login-foot{font-size:9px;color:#8a9ab0;text-align:center;margin-top:18px;line-height:1.6}
+.boot-card{color:#dce9f8;text-align:center;display:grid;gap:10px;justify-items:center;font-size:12px}
+.boot-card img{width:56px;border-radius:12px}
+.boot-card strong{font-size:16px;color:#fff}
+.conta-ativa{padding:0 0 8px 0}
+.conta-ativa b{display:block;font-size:10px;color:#e1ebf7;overflow-wrap:anywhere}
+.conta-ativa small{display:block;font-size:9px;color:#8fb0d3;padding-left:0;margin-top:2px}
+.sair-conta{width:100%;margin:4px 0 10px;border:1px solid #ffffff26;background:#ffffff12;color:#dbe8f6;border-radius:7px;padding:7px 10px;font-size:10px;font-weight:700;cursor:pointer}
+.sair-conta:hover{background:#ffffff1f}
+.offline-banner{font-size:10px;color:#7a5b12;background:#fff7e6;border:1px solid #f0d9a8;border-radius:9px;padding:10px 14px;margin-bottom:16px;line-height:1.6}
+.admin-form{max-width:520px}
+.admin-form select{height:38px;border:1px solid var(--line);border-radius:9px;padding:0 10px;font-size:12px;font-family:inherit;background:#fff;color:var(--navy)}
+.user-table{width:100%;border-collapse:collapse;font-size:11px}
+.user-table th{text-align:left;font-size:9px;letter-spacing:1px;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);font-weight:800}
+.user-table td{padding:10px;border-bottom:1px solid #eef2f7;vertical-align:middle}
+.user-table select{height:32px;border:1px solid var(--line);border-radius:7px;font-size:11px;padding:0 8px;background:#fff;color:var(--navy);font-family:inherit}
+.tag-papel{font-size:9px;font-weight:800;padding:4px 8px;border-radius:20px;letter-spacing:.5px}
+.tag-admin{background:#eafaf1;color:#0d7a4b}
+.tag-tecnico{background:#f2f4f7;color:#5b6b7f}
+.mini-btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 10px;font-size:10px;font-weight:700;color:var(--navy);cursor:pointer;font-family:inherit}
+.mini-btn:hover{border-color:#9dc4ea}
+.mini-btn:disabled{opacity:.5;cursor:not-allowed}
+.erro-texto{color:#b42318}
+
+/* Botões principais dentro de cartões claros */
+.login-card .primary,
+.cloud-actions .primary,
+.admin-form .primary,
+.office-panel .primary{background:var(--blue);color:#fff}
+.login-card .primary{width:100%;padding:12px 17px}
+.cloud-actions .primary:disabled,
+.admin-form .primary:disabled{opacity:.6;cursor:wait}

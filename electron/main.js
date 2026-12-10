@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, safeStorage } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -455,24 +455,99 @@ ipcMain.handle('repair-domain-trust', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Nuvem (Supabase). O login vale apenas enquanto o aplicativo estiver aberto;
-// nenhuma credencial ou token é gravado em disco.
+// Conta e sessão. O login é obrigatório para abrir o aplicativo. A sessão é
+// lembrada por 7 dias e guardada criptografada na pasta do usuário (DPAPI).
+// Nenhuma senha é gravada.
 // ---------------------------------------------------------------------------
 const nuvem = require('./nuvem');
 let nuvemEnviando = false;
 
-ipcMain.handle('cloud-status', () => nuvem.situacao(config));
+const arquivoSessao = path.join(app.getPath('userData'), 'sessao.bin');
 
-ipcMain.handle('cloud-login', async (_evento, email, senha) => {
+function gravarSessao(dados) {
   try {
-    const situacao = await nuvem.entrar(config, email, senha);
-    return { ...situacao, message: `Login realizado como ${situacao.email}.` };
+    fs.mkdirSync(path.dirname(arquivoSessao), { recursive: true });
+    const texto = JSON.stringify(dados);
+    if (safeStorage.isEncryptionAvailable()) {
+      fs.writeFileSync(arquivoSessao, safeStorage.encryptString(texto));
+    } else {
+      fs.writeFileSync(arquivoSessao, texto, 'utf8');
+    }
+  } catch {}
+}
+
+function lerSessao() {
+  try {
+    const bruto = fs.readFileSync(arquivoSessao);
+    const texto = safeStorage.isEncryptionAvailable()
+      ? safeStorage.decryptString(bruto)
+      : bruto.toString('utf8');
+    return JSON.parse(texto);
+  } catch {
+    return null;
+  }
+}
+
+function apagarSessao() {
+  try { fs.unlinkSync(arquivoSessao); } catch {}
+}
+
+ipcMain.handle('auth-situacao', () => nuvem.situacao(config));
+
+ipcMain.handle('auth-restaurar', async () => {
+  const salvo = lerSessao();
+  const resultado = await nuvem.restaurar(config, salvo);
+  if (resultado.conectado && !resultado.offline) {
+    // Só renova o prazo de 7 dias quando o login foi validado na nuvem.
+    const paraGuardar = nuvem.sessaoParaGuardar();
+    if (paraGuardar) gravarSessao(paraGuardar);
+  } else if (!resultado.conectado) {
+    apagarSessao();
+  }
+  return resultado;
+});
+
+ipcMain.handle('auth-entrar', async (_evento, email, senha) => {
+  try {
+    const resultado = await nuvem.entrar(config, email, senha);
+    const paraGuardar = nuvem.sessaoParaGuardar();
+    if (paraGuardar) gravarSessao(paraGuardar);
+    return { ...resultado, message: `Bem-vindo, ${resultado.nome || resultado.email}.` };
   } catch (erro) {
     return { ok: false, message: erro.message };
   }
 });
 
-ipcMain.handle('cloud-logout', () => nuvem.sair(config));
+ipcMain.handle('auth-sair', () => {
+  apagarSessao();
+  return nuvem.sair(config);
+});
+
+ipcMain.handle('usuarios-listar', async () => {
+  try {
+    return { ok: true, usuarios: await nuvem.listarUsuarios(config) };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('usuarios-criar', async (_evento, dados) => {
+  try {
+    const resultado = await nuvem.criarUsuario(config, dados);
+    return { ok: true, message: 'Usuário criado.', id: resultado?.id };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('usuarios-atualizar', async (_evento, dados) => {
+  try {
+    await nuvem.atualizarUsuario(config, dados);
+    return { ok: true, message: 'Usuário atualizado.' };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
 
 ipcMain.handle('cloud-dashboard', async () => {
   try {
