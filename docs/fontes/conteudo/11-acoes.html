@@ -1,0 +1,51 @@
+<section class="capitulo" id="cap-11">
+  <h1 id="cap-11-titulo">11 Ações administrativas</h1>
+
+  <p>O aplicativo reúne quatro atalhos para ações administrativas: configuração de políticas de BitLocker para unidades removíveis, rebaixamento de contas locais do grupo Administradores, abertura da tela “Outros usuários” e reparo da relação de confiança com o domínio. Essas ações alteram o estado da máquina ou do domínio e, por isso, são tratadas de forma distinta das verificações somente leitura. Todas exigem confirmação, registram o resultado e informam falhas de forma explícita.</p>
+
+  <h2 id="s11-1">11.1 Princípios e salvaguardas</h2>
+  <p>As ações administrativas seguem quatro princípios. O primeiro é a <strong>confirmação explícita</strong>: nenhuma alteração é aplicada sem que o operador confirme. O segundo é a <strong>mínima abrangência</strong>: cada script atua apenas sobre o objeto previsto, preservando contas e configurações fora do escopo. O terceiro é a <strong>verificação do resultado</strong>: o aplicativo só considera sucesso quando o script grava uma confirmação estruturada em arquivo temporário. O quarto é o <strong>registro</strong>: as operações relevantes geram log em <code>Relatorios\_AcoesLocais</code>.</p>
+  <p>O aplicativo não executa essas ações automaticamente. Elas dependem de decisão do operador e, em alguns casos, de credenciais de domínio digitadas em janela interativa. Nenhuma senha é enviada ao processo principal, gravada em relatório ou incluída em log.</p>
+
+  <h2 id="s11-2">11.2 BitLocker para unidades removíveis</h2>
+  <p>O atalho “Configurar BitLocker USB” executa o script <code>CONFIGURAR-BITLOCKER-USB.ps1</code>. Apesar do nome, a operação <strong>grava explicitamente como Desabilitado</strong> oito políticas de BitLocker para unidades de dados removíveis no GPO local. Ela não ativa a criptografia nem aplica BitLocker a um pendrive; ela remove a imposição dessas políticas no âmbito local. Essa distinção é essencial para evitar interpretação equivocada.</p>
+  <p>As oito políticas são: configurar BitLocker em unidades removíveis, permitir certificado de usuário, negar acesso de gravação a unidades não protegidas, usar criptografia de hardware, definir tipo de criptografia, definir tipo de volume de descoberta, permitir senha numérica e permitir recuperação. Os valores são gravados no Registro, no arquivo <code>Registry.pol</code> e no <code>gpt.ini</code> do GPO local, e verificados pelo script. Ao final, o computador é reiniciado, salvo quando o parâmetro de teste <code>-NoRestart</code> é utilizado.</p>
+
+  <div class="quadro" id="qua-10">
+    <p class="quadro-titulo">Quadro 10 – Ações administrativas, efeitos e salvaguardas</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:20%">Ação</th><th style="width:30%">Efeito</th><th style="width:25%">Salvaguarda</th><th>Registro</th></tr></thead>
+        <tbody>
+          <tr><td>Configurar BitLocker USB</td><td>Grava oito políticas locais como Desabilitado e reinicia a máquina.</td><td>Confirmação; verificação do resultado; possibilidade de teste sem reinício.</td><td>Mensagem do script; não gera log próprio em <code>_AcoesLocais</code>.</td></tr>
+          <tr><td>Rebaixar administradores locais</td><td>Move contas locais selecionadas de Administradores para Usuários.</td><td>Grade de confirmação; preserva RID-500, contas do AD, grupos e o usuário que executou; bloqueia se não restar administrador.</td><td><code>RebaixarAdmins_&lt;PC&gt;_&lt;data&gt;.txt</code></td></tr>
+          <tr><td>Outros usuários</td><td>Abre Configurações &gt; Contas &gt; Outros usuários.</td><td>Não altera nada; apenas abre a tela do Windows.</td><td>Não se aplica.</td></tr>
+          <tr><td>Reparar relação de confiança</td><td>Testa e repara o canal seguro; pode redefinir a senha da conta do computador e reingressar no domínio.</td><td>Verifica domínio, conectividade e credencial; confirma antes de reingressar; pode reiniciar.</td><td><code>RelacaoConfianca_&lt;PC&gt;_&lt;data&gt;.txt</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de main.js e dos scripts PowerShell.</p>
+  </div>
+
+  <div class="nota">
+    <p><strong>Risco operacional.</strong> O reinício forçado pode interromper trabalho não salvo. A gravação de políticas no GPO local pode conflitar com políticas de domínio. Antes de executar, confirme se a máquina está em janela de manutenção, se o usuário foi avisado e se a política corporativa permite a alteração local. Em caso de dúvida, não execute.</p>
+  </div>
+
+  <h2 id="s11-3">11.3 Rebaixamento de administradores locais</h2>
+  <p>O atalho “Rebaixar administradores locais” executa <code>REBAIXAR-ADMINS-LOCAIS.ps1</code>. O script enumera os membros do grupo Administradores, identifica quais são contas locais e apresenta uma grade com as contas candidatas. O operador marca as contas que deseja rebaixar e confirma. A operação adiciona a conta ao grupo Usuários e, em seguida, remove do grupo Administradores. A mudança vale a partir do próximo logon da conta.</p>
+  <p>O script nunca altera a conta interna Administrador (RID-500), contas ou grupos do Active Directory, grupos e o usuário que executou o aplicativo. Antes de aplicar, verifica se a máquina continuaria com pelo menos um administrador utilizável; se o rebaixamento deixaria a máquina sem administrador, a operação é bloqueada. Se o operador cancelar ou não marcar nenhuma conta, nada é alterado e o resultado é registrado como CANCELADO.</p>
+  <p>O log é gravado em <code>Relatorios\_AcoesLocais\RebaixarAdmins_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD-HHMMSS&gt;.txt</code> e contém as contas alteradas, as falhas e a identificação do usuário que executou. O aplicativo exibe o resumo e informa o caminho do log. Em caso de falha parcial, o script registra ERRO e mantém as alterações já concluídas; o operador deve revisar o log e corrigir manualmente.</p>
+
+  <h2 id="s11-4">11.4 Outros usuários</h2>
+  <p>O atalho “Outros usuários” abre diretamente a página <code>ms-settings:otherusers</code> das Configurações do Windows. Ele não executa script, não solicita elevação e não altera nada. Serve para agilizar o acesso à criação, remoção ou alteração de contas locais. A ausência da página em versões antigas do Windows é tratada com uma mensagem de indisponibilidade.</p>
+
+  <h2 id="s11-5">11.5 Reparo da relação de confiança</h2>
+  <p>O atalho “Reparar relação de confiança” executa <code>REPARAR-RELACAO-CONFIANCA-DOMINIO.ps1</code> em uma janela visível e elevada. O script verifica se o computador está associado a <code>exemplo.local</code>, testa a conectividade com o domínio e tenta restabelecer o canal seguro com <code>Test-ComputerSecureChannel -Repair</code>. Se necessário, redefine a senha da conta do computador com <code>Reset-ComputerMachinePassword</code>. Quando o computador não está ingressado no domínio, o script pode solicitar credenciais e executar <code>Add-Computer</code>, com confirmação e possível reinício.</p>
+  <p>O reparo restabelece a relação de confiança sem remover perfis, GPOs ou inventário. As credenciais de domínio são solicitadas em janela segura do PowerShell e não passam pelo processo principal. O script registra o resultado em <code>Relatorios\_AcoesLocais\RelacaoConfianca_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD-HHMMSS&gt;.txt</code> e informa OK, CANCELADO ou ERRO. Se a máquina estiver associada a outro domínio, nada é alterado.</p>
+
+  <h2 id="s11-6">11.6 Registro das ações</h2>
+  <p>A pasta <code>_AcoesLocais</code> é criada dentro de <code>Relatorios</code> e não é sincronizada com a rede, pois seu conteúdo é operacional e pode conter detalhes de contas. Os logs incluem data, computador, usuário, ação, contas afetadas e falhas. Recomenda-se revisar os logs após cada operação e arquivá-los conforme a política de retenção. A ausência de log em uma ação não significa ausência de efeito: o BitLocker, por exemplo, informa o resultado pela janela do script e pelo arquivo temporário de resultado.</p>
+
+  <h2 id="s11-7">11.7 Governança das ações</h2>
+  <p>As ações administrativas devem ser tratadas como mudanças controladas. Recomenda-se exigir aprovação prévia, registrar o chamado ou a ordem de serviço, comunicar o usuário quando houver reinício e revisar o resultado. O princípio do menor privilégio orienta a remoção de contas locais desnecessárias do grupo Administradores, mas a decisão deve considerar contas de suporte, emergência e continuidade. O aplicativo oferece o mecanismo; a política define quando e como usá-lo.</p>
+</section>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1400px; height: 820px; background: #f4f7fb; font-family: Arial, Helvetica, sans-serif; color: #172338; }
+  .canvas { padding: 34px 46px; height: 100%; display: flex; flex-direction: column; }
+  .eyebrow { font-size: 12px; letter-spacing: 2px; font-weight: 700; color: #0755ad; text-transform: uppercase; }
+  h1 { font-size: 26px; margin: 4px 0 22px; }
+  .layers { display: grid; gap: 14px; flex: 1; }
+  .layer { display: grid; grid-template-columns: 190px 1fr; gap: 16px; align-items: stretch; }
+  .label { background: #142b49; color: #fff; border-radius: 10px; padding: 14px 16px; font-size: 13px; font-weight: 700; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .label span { font-weight: 400; font-size: 11px; color: #b9c8dc; line-height: 1.35; }
+  .row { display: grid; gap: 12px; }
+  .row.c2 { grid-template-columns: repeat(2, 1fr); }
+  .row.c3 { grid-template-columns: repeat(3, 1fr); }
+  .row.c4 { grid-template-columns: repeat(4, 1fr); }
+  .box { background: #fff; border: 1px solid #dbe4ef; border-top: 3px solid #2f6fd0; border-radius: 9px; padding: 12px 14px; box-shadow: 0 2px 5px rgba(20,43,73,.05); }
+  .box b { display: block; font-size: 13.5px; margin-bottom: 4px; }
+  .box small { font-size: 11.5px; color: #64748b; line-height: 1.4; }
+  .box.green { border-top-color: #16845b; }
+  .box.amber { border-top-color: #b7791f; }
+  .box.slate { border-top-color: #526174; }
+  .arrow { text-align: center; color: #8ba0ba; font-size: 18px; line-height: 1; margin: -6px 0; }
+  .foot { margin-top: 16px; font-size: 11.5px; color: #64748b; display: flex; justify-content: space-between; }
+  .legend { display: flex; gap: 18px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+</style></head><body><div class="canvas">
+  <div class="eyebrow">Documentação técnica · Auditoria TI</div>
+  <h1>Arquitetura em camadas do aplicativo</h1>
+  <div class="layers">
+    <div class="layer">
+      <div class="label">Apresentação<span>Electron / Chromium</span></div>
+      <div class="row c3">
+        <div class="box"><b>index.html</b><small>Estrutura semântica das cinco telas e da navegação lateral.</small></div>
+        <div class="box"><b>styles.css</b><small>Identidade visual, layout responsivo e estados da interface.</small></div>
+        <div class="box"><b>renderer.js</b><small>Dashboard, filtros, formulários, progresso e chamadas a window.fpApp.</small></div>
+      </div>
+    </div>
+    <div class="arrow">↓</div>
+    <div class="layer">
+      <div class="label">Ponte segura<span>Context isolation</span></div>
+      <div class="row c1">
+        <div class="box green"><b>preload.js · contextBridge.exposeInMainWorld('fpApp')</b><small>Expõe somente funções autorizadas: auditoria, relatórios, ferramentas, Office, BitLocker, contas, rede e sincronização. CSP ativa e nodeIntegration desativado.</small></div>
+      </div>
+    </div>
+    <div class="arrow">↓ IPC (invoke/handle) ↑ eventos de progresso</div>
+    <div class="layer">
+      <div class="label">Processo principal<span>Node.js / Electron</span></div>
+      <div class="row c3">
+        <div class="box"><b>main.js</b><small>Janela, 16 canais IPC, elevação UAC, diálogos nativos e abertura de pastas.</small></div>
+        <div class="box"><b>consolidar.js</b><small>Leitura dos JSON, última auditoria por máquina, métricas e geração do Dashboard.html.</small></div>
+        <div class="box"><b>sincronizar.js</b><small>Coleta, deduplicação, plano e cópia exclusiva de relatórios para a rede.</small></div>
+      </div>
+    </div>
+    <div class="arrow">↓ spawn / scripts ↑ arquivos de resultado</div>
+    <div class="layer">
+      <div class="label">Automação Windows<span>PowerShell 5.1 · UAC</span></div>
+      <div class="row c4">
+        <div class="box amber"><b>AUDITORIA.ps1</b><small>9 etapas de verificação, alteração opcional de senha e emissão de HTML, CSV, TXT e JSON.</small></div>
+        <div class="box amber"><b>CONFIGURAR-BITLOCKER-USB.ps1</b><small>Registry.pol, gpt.ini, registro e reinício.</small></div>
+        <div class="box amber"><b>REBAIXAR-ADMINS-LOCAIS.ps1</b><small>Contas locais do grupo Administradores, com confirmação.</small></div>
+        <div class="box amber"><b>REPARAR-RELACAO-CONFIANCA-DOMINIO.ps1</b><small>Canal seguro e reingresso no domínio.</small></div>
+      </div>
+    </div>
+    <div class="arrow">↓</div>
+    <div class="layer">
+      <div class="label">Dados e integrações<span>Local e SMB</span></div>
+      <div class="row c3">
+        <div class="box slate"><b>Relatorios\SETOR\COMPUTADOR_DATA</b><small>HTML, CSV, TXT e JSON por execução; cópia espelhada na Área de Trabalho.</small></div>
+        <div class="box slate"><b>Dashboard.html</b><small>Painel consolidado autocontido, com filtros e exportações.</small></div>
+        <div class="box slate"><b>Compartilhamento SMB</b><small>Sync somente de arquivos novos, logs em _AcoesLocais e atalhos \\10.0.5.17.</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Fonte: elaborado pelo autor (2026) a partir do código empacotado.</span><span class="legend"><span><i style="background:#2f6fd0"></i>Aplicativo</span><span><i style="background:#b7791f"></i>Automação</span><span><i style="background:#526174"></i>Dados</span></span></div>
+</div></body></html>

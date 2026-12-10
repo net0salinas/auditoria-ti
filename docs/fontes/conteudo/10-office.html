@@ -1,0 +1,62 @@
+<section class="capitulo" id="cap-10">
+  <h1 id="cap-10-titulo">10 Verificação do Microsoft Office</h1>
+
+  <p>A verificação do Microsoft Office é uma consulta independente, somente leitura, que identifica o produto instalado, a versão, a arquitetura, o tipo de instalação, o estado de ativação e as contas presentes no perfil atual. Ela não altera licenças, não ativa produtos e não envia dados para a Microsoft. O resultado é exibido apenas na tela e não integra os relatórios oficiais da auditoria.</p>
+
+  <h2 id="s10-1">10.1 Objetivo</h2>
+  <p>O objetivo é apoiar o atendimento de chamados relacionados ao Office, especialmente quando o usuário relata problemas de ativação, versão desatualizada ou ausência de aplicativos. A consulta reúne, em uma única tela, informações que normalmente exigiriam a abertura de chaves de registro, a execução de scripts do Office e a verificação de pastas de instalação. O operador obtém uma visão rápida sem precisar navegar por várias ferramentas.</p>
+
+  <h2 id="s10-2">10.2 Como a consulta funciona</h2>
+  <p>O processo principal executa um script PowerShell que lê as chaves <code>ClickToRun\Configuration</code> em <code>HKLM\SOFTWARE\Microsoft\Office</code> e em <code>HKLM\SOFTWARE\WOW6432Node\Microsoft\Office</code>. Se encontrar a configuração, extrai o identificador do produto, a versão, a plataforma e assume a instalação Click-to-Run. Se não encontrar, procura entradas de desinstalação cujo nome corresponda a “Microsoft Office” ou “Microsoft 365” e assume instalação MSI ou legada.</p>
+  <p>Em seguida, procura os executáveis <code>WINWORD.EXE</code>, <code>EXCEL.EXE</code>, <code>POWERPNT.EXE</code>, <code>OUTLOOK.EXE</code>, <code>MSACCESS.EXE</code> e <code>ONENOTE.EXE</code> nas pastas de instalação e monta a lista de aplicativos encontrados. Para a ativação, localiza o <code>OSPP.VBS</code> e executa <code>/dstatus</code>, verificando se a saída contém <code>LICENSE STATUS: ---LICENSED---</code>. Para a conta, lê as chaves de identidade do Office do usuário atual e procura endereços de e-mail válidos.</p>
+
+  <h2 id="s10-3">10.3 Campos retornados</h2>
+  <p>O quadro 9 descreve os campos e a interpretação. Nem todos os campos estarão disponíveis em todas as instalações; quando um valor não é encontrado, o script retorna “Não identificado” ou “Não confirmado”.</p>
+
+  <div class="quadro" id="qua-9">
+    <p class="quadro-titulo">Quadro 9 – Campos do diagnóstico do Microsoft Office</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:20%">Campo</th><th style="width:38%">Origem</th><th>Interpretação</th></tr></thead>
+        <tbody>
+          <tr><td>Produto</td><td><code>ProductReleaseIds</code> ou nome da entrada de desinstalação</td><td>Identifica a família do produto, como Microsoft 365 ou Office 2019.</td></tr>
+          <tr><td>Versão</td><td><code>VersionToReport</code> ou <code>DisplayVersion</code></td><td>Versão instalada; não indica, por si só, se está atualizada.</td></tr>
+          <tr><td>Arquitetura</td><td><code>Platform</code></td><td>32 ou 64 bits, conforme a instalação Click-to-Run.</td></tr>
+          <tr><td>Instalação</td><td>Chave Click-to-Run ou entrada de desinstalação</td><td>Click-to-Run, MSI ou instalador legado.</td></tr>
+          <tr><td>Ativação</td><td>Saída do <code>OSPP.VBS /dstatus</code></td><td>Ativado, não ativado ou não confirmado. Não expõe a chave completa.</td></tr>
+          <tr><td>Conta</td><td>Chaves de identidade do Office do perfil atual</td><td>Endereço encontrado; não comprova a licença atribuída no tenant.</td></tr>
+          <tr><td>Origem da conta</td><td>Texto fixo do script</td><td>Indica que a conta veio das identidades locais do perfil atual.</td></tr>
+          <tr><td>Aplicativos</td><td>Executáveis encontrados nas pastas do Office</td><td>Lista de aplicativos instalados; não verifica se estão funcionais.</td></tr>
+          <tr><td>Observação</td><td>Texto fixo do script</td><td>Adverte que a presença do e-mail não comprova a licença no Microsoft 365.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de main.js.</p>
+  </div>
+
+  <h2 id="s10-4">10.4 Resultado na interface</h2>
+  <p>A tela apresenta os campos em cartões e a lista de aplicativos em etiquetas. O status “CONCLUÍDO” indica que a consulta terminou; não indica que o Office está licenciado. Se o produto não for encontrado, a ativação recebe “Office não localizado” e a lista de aplicativos exibe “Não identificados”. Se o script não conseguir interpretar a saída, a interface mostra uma mensagem de erro e sugere repetir a consulta.</p>
+
+  <figure id="fig-17">
+    <figcaption>Figura 17 – Resultado da verificação do Microsoft Office</figcaption>
+    <img src="imagens/fig-11-office.png" alt="Tela com cartões de produto, versão, arquitetura, instalação e ativação, além da lista de aplicativos encontrados e da observação sobre a conta.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s10-5">10.5 Interpretação da ativação e da conta</h2>
+  <p>A saída do <code>OSPP.VBS</code> é uma evidência local do estado de licenciamento do produto instalado. Ela pode indicar “LICENSED” mesmo quando a licença está associada a uma conta que não é a do usuário atual, ou “não ativado” quando há um problema temporário de comunicação com o serviço de licenciamento. A consulta não substitui a verificação no centro de administração do Microsoft 365.</p>
+  <p>A conta exibida é obtida das identidades registradas no perfil atual. Sua presença não comprova que o usuário tenha licença atribuída, nem que a licença esteja ativa. Em máquinas compartilhadas, o perfil pode conter identidades de usuários anteriores. Em instalações com licenciamento por volume, a conta pode não estar presente. Por isso, o script inclui uma observação explícita sobre o alcance da informação.</p>
+
+  <h2 id="s10-6">10.6 Limitações</h2>
+  <p>A consulta depende da existência das chaves de registro e do <code>OSPP.VBS</code>. Instalações MSI antigas, versões portáteis ou produtos de terceiros podem não ser reconhecidos. A busca por executáveis é limitada às pastas <code>C:\Program Files\Microsoft Office</code> e <code>C:\Program Files (x86)\Microsoft Office</code>; instalações em outros caminhos não são encontradas. A leitura da conta considera apenas as versões 15.0 e 16.0 das chaves de identidade e pode não refletir perfis roamings ou configurações específicas.</p>
+  <p>O tempo de resposta depende da quantidade de arquivos nas pastas do Office e da execução do <code>cscript</code>. Em máquinas lentas, a consulta pode levar alguns segundos. A interface aguarda a conclusão e não permite cancelar; se necessário, feche a tela e abra novamente. Nenhuma alteração é feita no sistema, mesmo em caso de erro.</p>
+
+  <h2 id="s10-7">10.7 Boas práticas</h2>
+  <ul>
+    <li>Use a verificação como apoio ao atendimento, não como prova de licenciamento.</li>
+    <li>Confirme a licença no centro de administração antes de concluir um chamado de ativação.</li>
+    <li>Em máquinas compartilhadas, não presuma que a conta exibida pertence ao usuário atual.</li>
+    <li>Registre o resultado apenas quando necessário, observando as regras de privacidade.</li>
+    <li>Não confunda a versão instalada com a versão suportada pela política corporativa.</li>
+  </ul>
+</section>

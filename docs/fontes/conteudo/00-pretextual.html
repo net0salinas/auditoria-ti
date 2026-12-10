@@ -1,0 +1,99 @@
+<section class="capa" id="capa">
+  <p class="instituicao">Farma Ponte<br>Tecnologia da Informação</p>
+  <p class="autor">Valdir Salinas</p>
+  <h1 class="titulo">Auditoria TI</h1>
+  <p class="subtitulo">Documentação técnica e manual do usuário<br>Versão 1.11.0</p>
+  <p class="local">2026</p>
+</section>
+
+<section class="folha-rosto pretextual" id="folha-rosto">
+  <p class="autor">Valdir Salinas</p>
+  <h1 class="titulo">Auditoria TI</h1>
+  <p class="subtitulo">Documentação técnica e manual do usuário<br>Versão 1.11.0</p>
+  <p class="natureza">Documento técnico e manual do usuário elaborados para a Diretoria de Tecnologia da Informação da Farma Ponte, com o objetivo de registrar o funcionamento, a arquitetura, os procedimentos operacionais e as recomendações de uso do aplicativo Auditoria TI, versão 1.11.0.</p>
+  <p class="local">2026</p>
+</section>
+
+<section class="pretextual" id="ficha-catalografica">
+  <h1 class="pre-title">Ficha catalográfica</h1>
+  <dl class="ficha">
+    <dt>Autor</dt><dd>Valdir Salinas</dd>
+    <dt>Título</dt><dd>Auditoria TI: documentação técnica e manual do usuário</dd>
+    <dt>Versão</dt><dd>1.11.0</dd>
+    <dt>Tipo</dt><dd>Documentação técnica e manual de operação</dd>
+    <dt>Área</dt><dd>Tecnologia da Informação — infraestrutura e conformidade de estações de trabalho</dd>
+    <dt>Descritores</dt><dd>Auditoria de TI; conformidade; estações de trabalho; PowerShell; Electron; relatórios; LGPD</dd>
+    <dt>Ano</dt><dd>2026</dd>
+  </dl>
+  <p class="fonte">Ficha elaborada pelo autor. Não substitui a ficha catalográfica produzida por biblioteca.</p>
+  <div class="nota">
+    <p><strong>Nota sobre esta edição.</strong> As telas apresentadas nesta documentação foram produzidas a partir da interface real do aplicativo, alimentada com dados fictícios e anonimizados. Nenhum nome de usuário, número de série, endereço IP ou patrimônio de equipamento real é divulgado. As referências a normas técnicas descrevem critérios de formatação e de aderência; não constituem certificação, laudo ou parecer de conformidade.</p>
+  </div>
+</section>
+
+<section class="pretextual" id="resumo">
+  <h1 class="pre-title">Resumo</h1>
+  <div class="resumo-texto">
+    <p>Este documento descreve o aplicativo Auditoria TI, versão 1.11.0, desenvolvido para a Farma Ponte com o propósito de padronizar a verificação de configurações de segurança, licenciamento, rede e inventário em computadores com Windows. O aplicativo é portátil, não requer instalação e reúne, em uma única interface, um dashboard executivo, a execução de uma auditoria em nove etapas, a consulta a dezessete ferramentas de diagnóstico, a verificação local do Microsoft Office, ações administrativas controladas e a sincronização de relatórios com um compartilhamento de rede. A auditoria é conduzida por um script PowerShell executado com elevação, que produz relatórios nos formatos HTML, CSV, TXT e JSON. Os dados são consolidados por um módulo Node.js que considera a auditoria mais recente de cada computador e gera um dashboard executivo autocontido, com filtros, indicadores e exportações. O documento apresenta a arquitetura em camadas, os dezesseis canais de comunicação entre a interface e o processo principal, o modelo de dados dos relatórios, as regras de status e de conformidade, os procedimentos de operação, as salvaguardas das ações que alteram o sistema e uma análise de aderência à Lei Geral de Proteção de Dados (LGPD) e a controles selecionados da família ISO/IEC 27001 e 27002. O trabalho não emite certificação; apresenta análise de aderência, limitações conhecidas e recomendações de melhoria contínua.</p>
+  </div>
+  <p class="palavras"><strong>Palavras-chave:</strong> auditoria de TI; conformidade; estações de trabalho; PowerShell; Electron; LGPD.</p>
+</section>
+
+<section class="pretextual" id="abstract">
+  <h1 class="pre-title">Abstract</h1>
+  <div class="resumo-texto">
+    <p>This document describes the Auditoria TI application, version 1.11.0, developed for Farma Ponte to standardize the verification of security settings, licensing, network configuration and inventory on Windows workstations. The application is portable, requires no installation and combines an executive dashboard, a nine-step audit, seventeen diagnostic tools, a local Microsoft Office check, controlled administrative actions and report synchronization with a network share. The audit is performed by an elevated PowerShell script that produces HTML, CSV, TXT and JSON reports. A Node.js module consolidates the most recent audit of each computer and generates a self-contained executive dashboard with filters, indicators and exports. The document presents the layered architecture, the sixteen communication channels between the interface and the main process, the report data model, status and compliance rules, operating procedures, safeguards for system-changing actions and an adherence analysis to the Brazilian General Data Protection Law (LGPD) and to selected ISO/IEC 27001 and 27002 controls. It does not issue certification; it presents an adherence analysis, known limitations and recommendations for continuous improvement.</p>
+  </div>
+  <p class="palavras"><strong>Keywords:</strong> IT audit; compliance; workstations; PowerShell; Electron; LGPD.</p>
+</section>
+
+<section class="pretextual" id="lista-figuras">
+  <h1 class="pre-title">Lista de figuras</h1>
+  <!--LISTA-FIGURAS-->
+</section>
+
+<section class="pretextual" id="lista-quadros">
+  <h1 class="pre-title">Lista de quadros</h1>
+  <!--LISTA-QUADROS-->
+</section>
+
+<section class="pretextual" id="lista-abreviaturas">
+  <h1 class="pre-title">Lista de abreviaturas e siglas</h1>
+  <div class="table-wrap">
+    <table class="compacta">
+      <thead><tr><th style="width:22%">Sigla</th><th>Significado</th></tr></thead>
+      <tbody>
+        <tr><td>ABNT</td><td>Associação Brasileira de Normas Técnicas</td></tr>
+        <tr><td>API</td><td><em>Application Programming Interface</em> — interface de programação de aplicações</td></tr>
+        <tr><td>ASAR</td><td><em>Atom Shell Archive</em> — formato de empacotamento de arquivos do Electron</td></tr>
+        <tr><td>BIOS</td><td><em>Basic Input/Output System</em> — sistema básico de entrada e saída</td></tr>
+        <tr><td>CSP</td><td><em>Content Security Policy</em> — política de segurança de conteúdo</td></tr>
+        <tr><td>CSV</td><td><em>Comma-Separated Values</em> — valores separados por delimitador</td></tr>
+        <tr><td>DHCP</td><td><em>Dynamic Host Configuration Protocol</em></td></tr>
+        <tr><td>DNS</td><td><em>Domain Name System</em> — sistema de nomes de domínio</td></tr>
+        <tr><td>GLPI</td><td><em>Gestionnaire Libre de Parc Informatique</em> — sistema de gestão de ativos e chamados</td></tr>
+        <tr><td>HTML</td><td><em>HyperText Markup Language</em></td></tr>
+        <tr><td>IPC</td><td><em>Inter-Process Communication</em> — comunicação entre processos</td></tr>
+        <tr><td>JSON</td><td><em>JavaScript Object Notation</em></td></tr>
+        <tr><td>LGPD</td><td>Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018)</td></tr>
+        <tr><td>OEM</td><td><em>Original Equipment Manufacturer</em> — licença vinculada ao equipamento</td></tr>
+        <tr><td>PDF</td><td><em>Portable Document Format</em></td></tr>
+        <tr><td>RID</td><td><em>Relative Identifier</em> — identificador relativo de conta no Windows</td></tr>
+        <tr><td>SMB</td><td><em>Server Message Block</em> — protocolo de compartilhamento de arquivos</td></tr>
+        <tr><td>SSD</td><td><em>Solid-State Drive</em> — unidade de estado sólido</td></tr>
+        <tr><td>TI</td><td>Tecnologia da Informação</td></tr>
+        <tr><td>TXT</td><td>Arquivo de texto simples</td></tr>
+        <tr><td>UAC</td><td><em>User Account Control</em> — controle de conta de usuário do Windows</td></tr>
+        <tr><td>USB</td><td><em>Universal Serial Bus</em></td></tr>
+        <tr><td>UTF-8</td><td><em>Unicode Transformation Format</em> — codificação de caracteres</td></tr>
+        <tr><td>WMI</td><td><em>Windows Management Instrumentation</em></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="fonte">Fonte: elaborado pelo autor (2026).</p>
+</section>
+
+<section class="pretextual" id="sumario">
+  <h1 class="pre-title">Sumário</h1>
+  <!--SUMARIO-->
+</section>

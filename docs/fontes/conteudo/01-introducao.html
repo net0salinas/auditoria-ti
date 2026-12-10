@@ -1,0 +1,41 @@
+<section class="capitulo" id="cap-1">
+  <h1 id="cap-1-titulo">1 Introdução</h1>
+
+  <p>A gestão de estações de trabalho em ambientes corporativos exige mais do que a simples instalação de sistemas operacionais e aplicativos. Configurações de segurança, associação ao domínio, licenciamento, padrões de rede e presença de agentes de inventário precisam ser verificadas de forma recorrente, padronizada e auditável. Quando essas verificações dependem de procedimentos manuais, aumenta o risco de divergência entre máquinas, de retrabalho e de perda de rastreabilidade. O aplicativo <strong>Auditoria TI</strong> foi concebido para reduzir esse esforço, reunindo em um único ambiente portátil a coleta, a classificação e a apresentação de evidências técnicas.</p>
+
+  <h2 id="s1-1">1.1 Contexto</h2>
+  <p>A Farma Ponte mantém um parque de computadores distribuído por setores administrativos e operacionais, associado ao domínio <code>exemplo.local</code> e sujeito a padrões corporativos de rede, antivírus, inventário e licenciamento. A conferência individual desses requisitos, máquina a máquina, consome tempo da equipe de Tecnologia da Informação e nem sempre produz registro uniforme. A ausência de um registro padronizado dificulta a comparação entre setores, a identificação de reincidências e a comprovação de que determinada configuração foi verificada em certa data.</p>
+  <p>O aplicativo surge, nesse cenário, como instrumento de apoio à operação. Ele não substitui políticas corporativas, sistemas de gestão de ativos ou ferramentas de segurança corporativa; organiza e acelera a coleta de evidências locais, produz relatórios em formatos abertos e permite que a equipe concentre esforço na análise e na correção dos desvios.</p>
+
+  <h2 id="s1-2">1.2 Problema e motivação</h2>
+  <p>O problema central pode ser descrito em quatro dimensões. A primeira é a <strong>dispersão do conhecimento</strong>: cada analista pode executar comandos diferentes, com critérios distintos, o que compromete a comparabilidade dos resultados. A segunda é a <strong>ausência de evidência estruturada</strong>: capturas de tela e anotações isoladas não permitem consolidação automática nem análise histórica. A terceira é a <strong>dependência de ferramentas instaladas</strong>: soluções que exigem instalação ou agentes adicionais encontram restrições em máquinas de uso compartilhado ou em atendimentos emergenciais. A quarta é a <strong>exposição indevida de informações</strong>: procedimentos informais podem registrar credenciais, nomes de usuário ou dados pessoais sem necessidade.</p>
+  <p>O Auditoria TI responde a essas dimensões com um executável portátil, um roteiro fixo de nove etapas, relatórios em quatro formatos, consolidação automática e tratamento restritivo de dados sensíveis. A senha da conta administradora local, quando alterada, é solicitada em janela interativa do PowerShell e nunca é gravada. O relatório registra o resultado da operação, não o segredo utilizado.</p>
+
+  <h2 id="s1-3">1.3 Objetivos</h2>
+  <p>O objetivo geral deste documento é descrever, de forma completa e verificável, o funcionamento do aplicativo Auditoria TI versão 1.11.0, servindo simultaneamente como manual do usuário e como documentação técnica de referência.</p>
+  <p>Os objetivos específicos são:</p>
+  <ul>
+    <li>apresentar a arquitetura, os componentes e o modelo de execução do aplicativo;</li>
+    <li>documentar as telas, os fluxos operacionais e os procedimentos de auditoria;</li>
+    <li>descrever as regras de classificação dos achados e o cálculo dos indicadores de conformidade;</li>
+    <li>detalhar os formatos de relatório, o esquema JSON e as rotinas de consolidação e sincronização;</li>
+    <li>relacionar as ferramentas de diagnóstico e as ações administrativas com suas salvaguardas;</li>
+    <li>analisar a aderência do aplicativo à LGPD e a controles selecionados da ISO/IEC 27001 e 27002;</li>
+    <li>registrar limitações, riscos residuais e recomendações de evolução.</li>
+  </ul>
+
+  <h2 id="s1-4">1.4 Escopo e delimitação</h2>
+  <p>O escopo abrange a versão 1.11.0 do aplicativo, distribuída em builds para Windows 7 (x64 e x86) e Windows 10 e 11, em formato portátil. A documentação cobre a interface, os scripts PowerShell embarcados, os módulos Node.js de consolidação e sincronização, o modelo de dados e os procedimentos operacionais associados.</p>
+  <p>Não fazem parte do escopo a análise do ambiente de servidores, a configuração de políticas de domínio por meio de controlador de domínio, a gestão de licenças diretamente no portal do fabricante, a avaliação de desempenho em larga escala, a certificação de segurança e a emissão de parecer jurídico. As referências normativas são utilizadas como critério de formatação e de análise de aderência, não como atestado de conformidade.</p>
+  <p>As imagens deste documento foram obtidas da interface real do aplicativo, populada com dados fictícios. Nomes de máquinas, usuários, endereços e números de série foram substituídos por valores de demonstração. Essa escolha preserva a fidelidade visual sem expor informações da organização.</p>
+
+  <h2 id="s1-5">1.5 Público-alvo</h2>
+  <p>O documento destina-se a analistas e técnicos de infraestrutura que executam a auditoria, a gestores de Tecnologia da Informação que interpretam os indicadores, a profissionais de segurança e privacidade que avaliam riscos e controles, a auditoria interna e a equipes de suporte que precisam reproduzir ou solucionar falhas. Cada capítulo indica o nível de detalhe adequado: os capítulos 3 a 12 privilegiam o uso operacional; os capítulos 13 e 14 aprofundam a implementação; o capítulo 15 trata de segurança, privacidade e manutenção.</p>
+
+  <h2 id="s1-6">1.6 Metodologia</h2>
+  <p>A elaboração deste documento seguiu quatro etapas. Inicialmente, procedeu-se à leitura do pacote distribuído, incluindo o arquivo <code>app.asar</code>, os módulos JavaScript, os scripts PowerShell e os arquivos de configuração. Em seguida, executou-se o aplicativo em ambiente controlado, com dados de demonstração, para observar o comportamento da interface e validar os fluxos descritos. Na terceira etapa, os resultados foram confrontados com as normas ABNT aplicáveis à apresentação de trabalhos técnicos e com os princípios da LGPD e controles da ISO/IEC 27002. Por fim, o conteúdo foi organizado em capítulos, com figuras, quadros e apêndices, e submetido a revisão de consistência entre texto, imagens e referências.</p>
+  <p>A análise de código priorizou os caminhos efetivamente executados em produção: o processo principal do Electron, a ponte de pré-carregamento, a interface, os scripts de auditoria e os módulos de consolidação e sincronização. Trechos não utilizados ou específicos de plataformas não suportadas foram mencionados apenas quando necessários à compreensão do conjunto.</p>
+
+  <h2 id="s1-7">1.7 Organização do documento</h2>
+  <p>O capítulo 2 apresenta a visão geral e a arquitetura. O capítulo 3 trata de requisitos, instalação e estrutura do pacote. O capítulo 4 descreve a interface. O capítulo 5 detalha a execução da auditoria. O capítulo 6 explica os critérios de status e a leitura dos resultados. O capítulo 7 aborda os relatórios e o capítulo 8, o dashboard consolidado. O capítulo 9 documenta as ferramentas de diagnóstico e o capítulo 10, a verificação do Microsoft Office. O capítulo 11 descreve as ações administrativas e o capítulo 12, a sincronização com a rede. O capítulo 13 aprofunda a arquitetura e a segurança técnica; o capítulo 14, os scripts e o modelo de dados. O capítulo 15 reúne segurança, privacidade, aderência à LGPD, manutenção e solução de problemas. Em seguida são apresentadas as considerações finais, as referências e cinco apêndices com materiais de apoio.</p>
+</section>

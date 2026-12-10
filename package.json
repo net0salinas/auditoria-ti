@@ -1,0 +1,67 @@
+{
+  "name": "auditoria-ti",
+  "version": "1.11.0",
+  "private": true,
+  "description": "Auditoria TI — interface Next.js com execução local pelo Electron.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "ui": "next build && node scripts/copiar-ui.js",
+    "app": "npm run ui && electron electron",
+    "app:dev": "node scripts/app-dev.js",
+    "empacotar": "npm run ui && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "build": {
+    "appId": "br.com.exemplo.tihardware.auditoria",
+    "productName": "Auditoria TI",
+    "directories": {
+      "app": "electron",
+      "output": "dist"
+    },
+    "asar": true,
+    "files": [
+      "**/*",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "electron/ui",
+        "to": "ui"
+      },
+      {
+        "from": "electron/resources",
+        "to": "resources"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/resources/icon.ico"
+    }
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

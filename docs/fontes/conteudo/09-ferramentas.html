@@ -1,0 +1,76 @@
+<section class="capitulo" id="cap-9">
+  <h1 id="cap-9-titulo">9 Ferramentas de diagnóstico</h1>
+
+  <p>Além da auditoria principal, o aplicativo oferece dezessete ferramentas de diagnóstico independentes. Elas realizam consultas locais somente leitura, exibem os resultados na tela e não gravam arquivos nos relatórios oficiais. O objetivo é apoiar o atendimento e a investigação de problemas específicos sem a necessidade de abrir consoles, executar comandos manuais ou instalar utilitários adicionais.</p>
+
+  <h2 id="s9-1">9.1 Natureza e escopo</h2>
+  <p>As ferramentas são executadas pelo processo principal, que monta um script PowerShell parametrizado, executa-o de forma oculta e devolve os itens em JSON. Cada item possui um rótulo e um valor. A consulta não altera configurações, não reinicia serviços e não envia dados para fora da máquina. A única exceção aparente é a verificação de conectividade externa, que realiza testes de resolução DNS e de conexão HTTPS com destinos da Microsoft; ainda assim, não transmite os dados coletados.</p>
+  <p>Os resultados são voláteis: existem apenas enquanto a tela estiver aberta. Ao trocar de ferramenta ou fechar o aplicativo, eles são descartados. Essa decisão reduz a retenção de informações e evita que dados de diagnóstico sejam confundidos com evidências de auditoria. Para registrar um resultado, o operador pode copiar o texto ou tirar uma captura de tela, observando as regras de privacidade da organização.</p>
+
+  <h2 id="s9-2">9.2 Interface comum</h2>
+  <p>A tela apresenta o título e a descrição da ferramenta selecionada, uma pílula de status, o botão “Executar verificação” e a área de resultados. Enquanto a consulta está em andamento, o botão é desabilitado e o status indica execução. Ao final, os itens são exibidos em uma lista de rótulo e valor, com uma nota sobre a natureza local da consulta. Se a ferramenta não retornar itens, a interface apresenta uma mensagem de resultado vazio.</p>
+  <p>O tempo de resposta varia conforme a consulta. Ferramentas que enumeram serviços, eventos ou programas podem levar alguns segundos; a verificação de integridade com DISM pode levar mais tempo em máquinas lentas. A interface não bloqueia a janela, mas o botão permanece desabilitado até a conclusão. Se a consulta falhar, a mensagem indica o erro e sugere verificar permissões ou a disponibilidade do cmdlet.</p>
+
+  <figure id="fig-14">
+    <figcaption>Figura 14 – Tela de ferramentas de diagnóstico</figcaption>
+    <img src="imagens/fig-08-ferramentas.png" alt="Tela com a lista de ferramentas na barra lateral, o painel de execução e a área de resultados ainda vazia.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s9-3">9.3 Catálogo das ferramentas</h2>
+  <p>O quadro 8 relaciona as dezessete ferramentas, a chave interna e o conteúdo retornado. A chave é o identificador usado pelo canal IPC e não é editável pelo usuário.</p>
+
+  <div class="quadro" id="qua-8">
+    <p class="quadro-titulo">Quadro 8 – Ferramentas de diagnóstico do aplicativo</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:14%">Chave</th><th style="width:24%">Ferramenta</th><th>Conteúdo retornado</th></tr></thead>
+        <tbody>
+          <tr><td><code>antivirus</code></td><td>Windows Defender + Bitdefender</td><td>Estado do Defender, proteção em tempo real, assinaturas, antivírus registrados, serviços Bitdefender e quantidade em execução.</td></tr>
+          <tr><td><code>firewall</code></td><td>Firewall do Windows</td><td>Perfis de domínio, privado e público; estado e ações padrão de entrada e saída.</td></tr>
+          <tr><td><code>users</code></td><td>Usuários e administradores</td><td>Contas locais, estado, último logon e membros do grupo Administradores.</td></tr>
+          <tr><td><code>policies</code></td><td>Políticas de segurança</td><td>UAC, exigência de CTRL+ALT+DEL, política de senha, protetor de tela e tempo de bloqueio.</td></tr>
+          <tr><td><code>disks</code></td><td>Saúde dos discos</td><td>Espaço livre e total por unidade lógica; saúde, estado operacional e tipo dos discos físicos.</td></tr>
+          <tr><td><code>performance</code></td><td>Desempenho</td><td>Uso de CPU, memória usada e total, e oito processos com maior consumo de memória.</td></tr>
+          <tr><td><code>inventory</code></td><td>Inventário de hardware</td><td>Fabricante e modelo, processador, RAM, BIOS com serial e placa-mãe.</td></tr>
+          <tr><td><code>peripherals</code></td><td>Monitores e periféricos</td><td>Monitores com resolução e até sessenta dispositivos de impressora, imagem, monitor e USB.</td></tr>
+          <tr><td><code>connectivity</code></td><td>Conectividade</td><td>Gateway padrão, teste de ping, resolução DNS de microsoft.com e teste HTTPS na porta 443.</td></tr>
+          <tr><td><code>adapters</code></td><td>Adaptadores de rede</td><td>Nome, status, MAC, velocidade e endereços IPv4 de cada adaptador, incluindo ocultos.</td></tr>
+          <tr><td><code>printers</code></td><td>Impressoras</td><td>Nome, driver, porta e estado das impressoras; estado e inicialização do Spooler.</td></tr>
+          <tr><td><code>updates</code></td><td>Windows Update</td><td>Doze atualizações mais recentes do histórico e observação sobre pendências.</td></tr>
+          <tr><td><code>integrity</code></td><td>Integridade do Windows</td><td>Resultado do DISM CheckHealth; nenhum reparo é executado.</td></tr>
+          <tr><td><code>startup</code></td><td>Inicialização</td><td>Até sessenta comandos de inicialização, com localização e usuário.</td></tr>
+          <tr><td><code>events</code></td><td>Eventos críticos</td><td>Até trinta eventos de nível 1 e 2 do log Sistema nos últimos sete dias.</td></tr>
+          <tr><td><code>software</code></td><td>Aplicativos instalados</td><td>Até cem programas com versão e fabricante, a partir das entradas de desinstalação.</td></tr>
+          <tr><td><code>services</code></td><td>Serviços essenciais</td><td>Estado e modo de inicialização de serviços selecionados: Windows Update, BITS, Defender, Firewall, Event Log, DNS, LanmanWorkstation, Spooler, Bitdefender e VSS.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de main.js.</p>
+  </div>
+
+  <h2 id="s9-4">9.4 Exemplos de uso</h2>
+  <p>A ferramenta de discos é útil para verificar espaço livre antes de uma atualização ou de uma cópia de arquivos. A figura 15 mostra o resultado com duas unidades lógicas e um disco físico NVMe. O valor “33% livre” na unidade C: indica que há espaço para a atualização, mas não substitui a verificação de saúde do disco. O estado “Healthy” e o tipo “SSD” são informações do sistema; nem todos os modelos expõem dados SMART detalhados por esse cmdlet.</p>
+
+  <figure id="fig-15">
+    <figcaption>Figura 15 – Resultado da ferramenta de saúde dos discos</figcaption>
+    <img src="imagens/fig-09-ferramenta-discos.png" alt="Lista de resultados com espaço livre da unidade C, espaço da unidade D e informações de saúde do disco físico NVMe.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <p>A ferramenta de antivírus combina a leitura do Windows Defender com a identificação do antivírus registrado no Windows. A figura 16 apresenta o Defender em modo normal, com proteção em tempo real e assinaturas atualizadas, além do Bitdefender registrado e dos serviços em execução. A presença de dois produtos pode indicar coexistência, substituição incompleta ou configuração específica; a interpretação exige conhecimento da política corporativa. O item “Comunicação GravityZone” é sempre “Não confirmada localmente”, pois depende de telemetria do console.</p>
+
+  <figure id="fig-16">
+    <figcaption>Figura 16 – Resultado da ferramenta de antivírus e serviços Bitdefender</figcaption>
+    <img src="imagens/fig-10-ferramenta-antivirus.png" alt="Lista de resultados com estado do Windows Defender, assinaturas, antivírus registrado e serviços Bitdefender em execução.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s9-5">9.5 Interpretação e limites</h2>
+  <p>As ferramentas retornam dados brutos do sistema, não diagnósticos prontos. Um serviço “Running” não garante que esteja funcional; um disco “Healthy” não garante ausência de falhas; um firewall habilitado não garante regras adequadas. O operador deve correlacionar os itens, consultar o histórico e, quando necessário, aprofundar a investigação com ferramentas especializadas.</p>
+  <p>Algumas consultas dependem de cmdlets disponíveis apenas em versões recentes do Windows. Em Windows 7, cmdlets como <code>Get-NetFirewallProfile</code>, <code>Get-NetAdapter</code> e <code>Get-NetIPConfiguration</code> podem não existir; nesses casos, a ferramenta retorna um erro ou uma lista vazia. O script usa <code>$ErrorActionPreference = 'SilentlyContinue'</code> e devolve uma mensagem de indisponibilidade, mas não tenta um caminho alternativo com WMI. Essa limitação está registrada no capítulo 15.</p>
+  <p>A ferramenta de integridade executa apenas <code>DISM /Online /Cleanup-Image /CheckHealth</code>, que verifica a existência de corrupção sem reparar. Para reparar, seria necessário executar <code>/RestoreHealth</code>, o que não é feito pelo aplicativo. A ferramenta de eventos lê apenas o log Sistema e apenas os níveis 1 e 2; logs de aplicação e de segurança não são consultados. A ferramenta de atualizações lista o histórico, mas não consulta pendências; para pendências, use a auditoria principal.</p>
+
+  <h2 id="s9-6">9.6 Privacidade dos resultados</h2>
+  <p>Os resultados podem conter nomes de usuário, nomes de máquina, endereços IP, números de série, nomes de impressoras e caminhos de arquivos. Esses dados são internos e não devem ser compartilhados fora do escopo autorizado. Como a interface não grava os resultados, o risco de retenção acidental é menor, mas capturas de tela e cópias manuais ainda podem expor informações. Recomenda-se evitar capturar telas com dados de outros usuários e remover as capturas após o uso.</p>
+</section>

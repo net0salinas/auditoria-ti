@@ -1,0 +1,106 @@
+<section class="capitulo" id="cap-15">
+  <h1 id="cap-15-titulo">15 Segurança, privacidade, conformidade e manutenção</h1>
+
+  <p>Este capítulo reúne a análise de segurança e privacidade, a aderência à LGPD e a controles selecionados da ISO/IEC 27001 e 27002, os riscos residuais, a rotina de manutenção e a solução de problemas. A análise é descritiva e propositiva; não constitui certificação, parecer jurídico ou atestado de conformidade. As decisões de tratamento de dados e de aceitação de risco cabem ao controlador e à alta administração da organização.</p>
+
+  <h2 id="s15-1">15.1 Princípios de segurança adotados</h2>
+  <p>O aplicativo foi concebido com quatro princípios: menor privilégio possível durante a operação, separação entre interface e sistema, minimização de dados sensíveis e rastreabilidade das ações. A elevação é solicitada apenas quando necessária; a interface não acessa o sistema diretamente; a senha da conta administradora local não é armazenada; e as ações relevantes geram registro. Esses princípios reduzem a exposição, mas não eliminam riscos próprios de uma ferramenta que executa scripts com privilégios elevados.</p>
+
+  <h2 id="s15-2">15.2 Dados coletados e finalidade</h2>
+  <p>A auditoria coleta nome do computador, setor, usuário de execução, data e hora, estado de elevação, lista de programas instalados, presença de antivírus e agente de inventário, serviços automáticos sinalizados, atualizações pendentes, configuração de rede (IP, gateway, DNS e DHCP), membros do grupo Administradores, estado da conta RID-500 e informações parciais de licenciamento do Windows. O diagnóstico do Office pode coletar endereço de e-mail presente no perfil. As ferramentas de diagnóstico podem exibir nomes de usuários, dispositivos, impressoras e eventos do sistema, mas não gravam esses dados em arquivos.</p>
+  <p>A finalidade é técnica e administrativa: verificar conformidade de configuração, apoiar a correção de desvios, manter inventário, fundamentar auditorias internas e subsidiar decisões de segurança. Os dados não são usados para marketing, perfilamento comercial ou decisões automatizadas com efeitos jurídicos. O aplicativo não envia dados para a internet; a sincronização é uma ação manual para um compartilhamento interno.</p>
+
+  <h2 id="s15-3">15.3 Papéis e base legal</h2>
+  <p>No contexto da LGPD, a Farma Ponte atua como <strong>controladora</strong> dos dados tratados no âmbito de suas atividades. A equipe de Tecnologia da Informação atua como <strong>operadora</strong> ou como área interna autorizada, conforme a estrutura organizacional. A base legal depende da finalidade concreta: pode envolver legítimo interesse para segurança da informação, cumprimento de obrigação legal ou regulatória, execução de contrato ou exercício regular de direitos. A definição deve ser feita pelo controlador, com apoio jurídico, e registrada no inventário de tratamentos.</p>
+  <p>Os titulares cujos dados aparecem nos relatórios — usuários de máquinas, contas locais, endereços de e-mail — devem ter ciência do tratamento por meio das políticas internas e dos canais de transparência da organização. O aplicativo não implementa fluxo de consentimento, pois a coleta é realizada no contexto de gestão de ativos corporativos, não de relação de consumo.</p>
+
+  <h2 id="s15-4">15.4 Minimização e anonimização</h2>
+  <p>A minimização está presente em várias decisões: a senha não é armazenada; a chave de licença é registrada apenas parcialmente; os resultados das ferramentas não são gravados; o Office retorna apenas o e-mail encontrado, com aviso de que não comprova licença; e os logs operacionais ficam fora da sincronização. Ainda assim, o relatório contém dados pessoais e de infraestrutura que devem ser tratados como informação interna.</p>
+  <p>A anonimização não é aplicada em produção, pois a identificação da máquina é necessária à correção. Para demonstrações, treinamentos e documentação, recomenda-se usar dados fictícios, como neste documento. Se houver necessidade de compartilhar relatórios externamente, avalie pseudonimizar nomes de usuário e endereços, manter apenas o necessário e registrar a finalidade do compartilhamento.</p>
+
+  <h2 id="s15-5">15.5 Retenção e descarte</h2>
+  <p>Os relatórios permanecem na raiz portátil, na Área de Trabalho e no compartilhamento de rede até serem removidos. O aplicativo não implementa expurgo automático. Recomenda-se definir prazo de retenção compatível com a finalidade e com obrigações legais, revisar periodicamente as pastas e eliminar relatórios de máquinas desativadas ou de atendimentos encerrados. O descarte deve ser seguro: em mídia removível, sobrescrever ou destruir fisicamente quando o dado for sensível; em rede, observar a política de backup e de exclusão.</p>
+  <p>Os logs de ações administrativas também devem ter prazo definido. Eles podem conter nomes de contas e resultados de operações, mas não senhas. A pasta <code>_AcoesLocais</code> não é sincronizada, o que reduz a exposição, mas não dispensa a gestão local.</p>
+
+  <h2 id="s15-6">15.6 Segurança da informação</h2>
+  <p>Os controles técnicos incluem isolamento de contexto, desativação de Node.js no renderer, CSP restritiva, validação de parâmetros, execução de scripts com caminhos escapados, confirmação de ações destrutivas, verificação de resultado por arquivo de confirmação e ausência de armazenamento de senha. Os controles organizacionais incluem autorização prévia para ações administrativas, guarda do pendrive, restrição de acesso ao compartilhamento, revisão de logs e treinamento dos operadores.</p>
+  <p>As lacunas incluem ausência de assinatura digital dos scripts, dependência de PowerShell 5.1, execução com privilégios elevados, CSP que pode afetar estilos inline, ausência de atualização automática, ausência de criptografia em repouso para os relatórios e ausência de controle de acesso granular dentro do aplicativo. Essas lacunas devem ser tratadas no plano de melhoria e aceitas formalmente quando não puderem ser corrigidas no curto prazo.</p>
+
+  <h2 id="s15-7">15.7 Aderência à LGPD</h2>
+  <p>A matriz abaixo relaciona princípios e requisitos da LGPD aos controles observados. A classificação é qualitativa: “aderente” indica que há controle documentado e implementado; “parcial” indica que há controle, mas faltam evidências, automatização ou abrangência; “lacuna” indica que o requisito não é atendido pelo aplicativo e depende de processo organizacional.</p>
+
+  <div class="quadro" id="qua-14">
+    <p class="quadro-titulo">Quadro 14 – Matriz de aderência à LGPD</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:24%">Requisito</th><th style="width:18%">Classificação</th><th>Evidência e observação</th></tr></thead>
+        <tbody>
+          <tr><td>Finalidade</td><td>Parcial</td><td>As finalidades técnicas estão descritas nesta documentação; falta registro formal no inventário de tratamentos.</td></tr>
+          <tr><td>Adequação</td><td>Parcial</td><td>Os dados são compatíveis com a verificação de conformidade; a avaliação de necessidade deve ser periódica.</td></tr>
+          <tr><td>Necessidade</td><td>Aderente</td><td>Senha não é armazenada; chave de licença é parcial; ferramentas não gravam resultados.</td></tr>
+          <tr><td>Livre acesso e transparência</td><td>Parcial</td><td>Políticas internas devem informar os titulares; o aplicativo não possui canal de consulta.</td></tr>
+          <tr><td>Qualidade dos dados</td><td>Parcial</td><td>Os dados refletem a máquina no momento da coleta; não há rotina de correção automática.</td></tr>
+          <tr><td>Segurança</td><td>Parcial</td><td>Há controles técnicos, mas faltam assinatura de scripts, criptografia em repouso e controle de acesso granular.</td></tr>
+          <tr><td>Prevenção</td><td>Parcial</td><td>Ações administrativas exigem confirmação; faltam testes automatizados e gestão formal de mudanças.</td></tr>
+          <tr><td>Não discriminação</td><td>Aderente</td><td>Os dados não são usados para decisões discriminatórias; a análise é técnica.</td></tr>
+          <tr><td>Responsabilização</td><td>Parcial</td><td>Há logs e relatórios, mas falta designação formal de responsáveis e registro de atividades de tratamento.</td></tr>
+          <tr><td>Direitos do titular</td><td>Lacuna</td><td>O aplicativo não implementa atendimento a titulares; depende de processo organizacional.</td></tr>
+          <tr><td>Segurança em incidentes</td><td>Lacuna</td><td>Não há fluxo de detecção, resposta e comunicação de incidentes no aplicativo.</td></tr>
+          <tr><td>Retenção e descarte</td><td>Parcial</td><td>Não há expurgo automático; a política deve definir prazos e responsáveis.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) com base na Lei nº 13.709/2018. Classificação qualitativa; não constitui certificação.</p>
+  </div>
+
+  <h2 id="s15-8">15.8 Aderência a controles ISO/IEC 27001 e 27002</h2>
+  <p>A análise considera controles selecionados da ISO/IEC 27002:2022, sem pretensão de cobertura completa. O controle 5.9 (inventário de ativos) é apoiado pela lista de programas e pelo inventário de hardware, com aderência parcial. O 5.15 (controle de acesso) é apoiado pela verificação de administradores locais e pelo rebaixamento controlado, mas não substitui a gestão de identidades. O 8.1 (dispositivos de usuário final) e o 8.9 (gestão de configuração) são apoiados pela auditoria de configuração e pelos relatórios, com aderência parcial.</p>
+  <p>O 8.8 (gestão de vulnerabilidades técnicas) não é atendido: o aplicativo verifica atualizações pendentes, mas não correlaciona versões com bases de vulnerabilidades. O 8.15 (registro de eventos) e o 8.16 (monitoramento) são apoiados pelos logs de ações e pelos eventos críticos, com aderência parcial. O 5.33 (retenção) e o 5.34 (privacidade) dependem de política organizacional. O 8.24 (criptografia) é tratado apenas no contexto das políticas de BitLocker, não na proteção dos relatórios. O 8.32 (gestão de mudanças) é parcialmente atendido pelas confirmações e logs, mas carece de fluxo formal de aprovação.</p>
+
+  <h2 id="s15-9">15.9 Riscos e controles recomendados</h2>
+  <ul>
+    <li><strong>Execução elevada de scripts não assinados:</strong> assinar os scripts, publicar hash e restringir a escrita na pasta do aplicativo.</li>
+    <li><strong>Exposição de relatórios:</strong> aplicar permissões no compartilhamento, criptografar mídias e definir retenção.</li>
+    <li><strong>Uso indevido de ações administrativas:</strong> exigir aprovação, registrar chamado e revisar logs.</li>
+    <li><strong>Falsos positivos e negativos:</strong> validar os achados com o contexto da máquina e revisar periodicamente as regras.</li>
+    <li><strong>Dependência de PowerShell e cmdlets:</strong> documentar versões suportadas e testar em Windows 7 e 11.</li>
+    <li><strong>Falha de representação visual por CSP:</strong> substituir estilos inline por classes ou variáveis CSS.</li>
+    <li><strong>Ausência de atualização automática:</strong> estabelecer processo de distribuição versionada e verificação de hash.</li>
+    <li><strong>Perda de dados em mídia removível:</strong> manter cópia na rede, orientar remoção segura e evitar uso de pendrives pessoais.</li>
+  </ul>
+
+  <h2 id="s15-10">15.10 Manutenção</h2>
+  <p>A manutenção recomendada inclui: revisão mensal da versão distribuída e dos hashes; revisão trimestral das regras de rede, da lista de setores e do catálogo de ferramentas; teste semestral dos scripts em máquinas de laboratório com Windows 7 e Windows 11; revisão anual do esquema JSON e dos consumidores; e auditoria anual dos logs e das permissões do compartilhamento. Toda mudança deve ser registrada, testada e comunicada aos operadores.</p>
+  <p>Antes de atualizar, preserve a pasta <code>Relatorios</code>, faça backup do dashboard e valide a leitura dos relatórios antigos. Após a atualização, execute uma auditoria de teste, gere o dashboard, sincronize com uma pasta de teste e confira os quatro formatos. Não distribua uma versão sem esse ciclo de validação.</p>
+
+  <h2 id="s15-11">15.11 Problemas comuns e soluções</h2>
+  <p>O quadro 15 reúne os problemas mais frequentes, as causas prováveis e as ações recomendadas. Ele complementa as mensagens exibidas pelo aplicativo.</p>
+
+  <div class="quadro" id="qua-15">
+    <p class="quadro-titulo">Quadro 15 – Problemas, causas prováveis e soluções</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:26%">Problema</th><th style="width:30%">Causa provável</th><th>Solução</th></tr></thead>
+        <tbody>
+          <tr><td>UAC cancelado</td><td>O operador recusou a elevação.</td><td>Repita a auditoria e autorize a elevação.</td></tr>
+          <tr><td>Script não encontrado</td><td>Pacote incompleto ou movido sem a pasta <code>resources</code>.</td><td>Restaure a estrutura do pacote e execute novamente.</td></tr>
+          <tr><td>PowerShell bloqueado</td><td>Política de execução ou controle de aplicação.</td><td>Solicite exceção assinada à segurança; não contorne a política.</td></tr>
+          <tr><td>Relatórios não gerados</td><td>Sem permissão de escrita ou disco cheio.</td><td>Verifique espaço e permissões na raiz e na Área de Trabalho.</td></tr>
+          <tr><td>Dashboard vazio</td><td>Nenhum JSON válido na pasta <code>Relatorios</code>.</td><td>Execute uma auditoria e gere o dashboard novamente.</td></tr>
+          <tr><td>Dashboard com erro de arquivo</td><td>JSON truncado ou fora do esquema.</td><td>Identifique o arquivo no rodapé, remova-o ou corrija-o.</td></tr>
+          <tr><td>Sincronização sem acesso</td><td>Permissão SMB ou sessão de rede ausente.</td><td>Verifique conexão e permissão de leitura/gravação; repita.</td></tr>
+          <tr><td>Office não identificado</td><td>Instalação em caminho não previsto ou produto de terceiros.</td><td>Confirme manualmente a instalação e a licença.</td></tr>
+          <tr><td>Ferramenta indisponível</td><td>Cmdlet ausente no Windows 7 ou serviço parado.</td><td>Use alternativa compatível ou atualize o sistema.</td></tr>
+          <tr><td>Senha rejeitada</td><td>Menos de 14 caracteres ou confirmação divergente.</td><td>Repita com senha compatível com a política corporativa.</td></tr>
+          <tr><td>Máquina reiniciada após BitLocker</td><td>Comportamento previsto do script.</td><td>Avise o usuário e execute em janela de manutenção.</td></tr>
+          <tr><td>Falha na relação de confiança</td><td>Credencial inválida, rede indisponível ou domínio divergente.</td><td>Verifique rede e credencial; confirme o domínio antes de repetir.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir das mensagens do aplicativo e da operação assistida.</p>
+  </div>
+
+  <h2 id="s15-12">15.12 Trabalhos futuros</h2>
+  <p>As melhorias recomendadas incluem: assinatura digital dos scripts e verificação de integridade no início da execução; arquivo de configuração externalizado para regras de rede, setores e limites; correção da geração de estilos inline para compatibilidade plena com a CSP; testes automatizados dos módulos de consolidação e sincronização; esquema JSON versionado com validação formal; histórico e séries temporais no dashboard; controle de acesso e trilha de auditoria no aplicativo; criptografia dos relatórios em repouso; e integração com sistemas de inventário e de gestão de chamados por API interna.</p>
+  <p>Outras frentes incluem acessibilidade WCAG, tradução para outros idiomas, suporte a Windows Server e a criação de um modo de coleta centralizada que preserve o princípio de minimização. Cada evolução deve ser avaliada quanto a impacto na privacidade, na segurança e na compatibilidade dos dados.</p>
+</section>

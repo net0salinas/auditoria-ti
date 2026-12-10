@@ -1,0 +1,85 @@
+<section class="capitulo" id="cap-3">
+  <h1 id="cap-3-titulo">3 Requisitos, instalação e estrutura</h1>
+
+  <p>O Auditoria TI foi projetado para operar em estações Windows com privilégios administrativos durante a execução. A instalação não é necessária, mas alguns requisitos precisam ser observados para que a coleta seja completa e os relatórios sejam gravados corretamente. Este capítulo descreve os requisitos, a estrutura do pacote, o primeiro uso, a atualização e os cuidados de operação.</p>
+
+  <h2 id="s3-1">3.1 Requisitos de hardware e software</h2>
+  <p>Os requisitos abaixo representam o mínimo observado para execução estável. Máquinas com menos recursos podem concluir a auditoria, mas o tempo de resposta da interface e a consulta ao Windows Update tendem a aumentar. A tabela também registra requisitos que não são impostos pelo aplicativo, mas pelas verificações que ele realiza.</p>
+
+  <div class="quadro" id="qua-1">
+    <p class="quadro-titulo">Quadro 1 – Requisitos mínimos e recomendados</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:22%">Componente</th><th style="width:34%">Mínimo</th><th>Observação</th></tr></thead>
+        <tbody>
+          <tr><td>Sistema operacional</td><td>Windows 7 SP1 (build específico x64 ou x86) ou Windows 10/11</td><td>Utilizar o build correspondente à arquitetura do sistema. Versões sem suporte do fabricante não recebem atualizações de segurança.</td></tr>
+          <tr><td>Processador</td><td>Dual-core 1,6 GHz</td><td>A consulta ao Windows Update e a enumeração de programas são as etapas mais demoradas.</td></tr>
+          <tr><td>Memória RAM</td><td>4 GB</td><td>O Electron e o PowerShell compartilham a memória da estação durante a execução.</td></tr>
+          <tr><td>Espaço livre</td><td>300 MB</td><td>Reservado para o pacote, os relatórios e as cópias na Área de Trabalho. Relatórios antigos não são removidos automaticamente.</td></tr>
+          <tr><td>Resolução de tela</td><td>1180 × 780 pixels</td><td>Resolução mínima da janela; telas menores exigem rolagem ou maximização.</td></tr>
+          <tr><td>PowerShell</td><td>Windows PowerShell 5.1</td><td>Os scripts usam cmdlets de rede, WMI/CIM, Update Session e contas locais.</td></tr>
+          <tr><td>Privilégios</td><td>Administrador local</td><td>A elevação é solicitada por UAC. Sem ela, etapas como administradores locais e senha ficam incompletas.</td></tr>
+          <tr><td>Rede</td><td>Domínio <code>exemplo.local</code></td><td>Necessária para validar canal seguro, gateway, DNS e Windows Update. A sincronização exige acesso SMB ao compartilhamento.</td></tr>
+          <tr><td>Navegador</td><td>Edge, Chrome ou Firefox atual</td><td>Usado apenas para abrir os relatórios HTML e o dashboard; não é exigido durante a coleta.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir do código e da operação assistida.</p>
+  </div>
+
+  <h2 id="s3-2">3.2 Builds e compatibilidade</h2>
+  <p>O pacote é distribuído em três builds: Windows 7 x64, Windows 7 x86 e Windows 10/11. A existência de builds separados decorre de diferenças entre as versões do Electron e das bibliotecas de sistema. O build para Windows 10/11 é o recomendado para o parque atual. O build para Windows 7 deve ser utilizado apenas em máquinas legadas que ainda não puderam ser atualizadas, preferencialmente de forma temporária e com compensações de segurança.</p>
+  <p>Antes de copiar o pacote, confirme a arquitetura do sistema operacional. Em sistemas de 64 bits, o build x64 permite que o aplicativo utilize os recursos disponíveis sem a limitação de emulação de 32 bits. Em sistemas de 32 bits, somente o build x86 funciona. A versão do aplicativo é exibida no título da janela e pode ser consultada pela API de informações do aplicativo.</p>
+
+  <h2 id="s3-3">3.3 Estrutura do pacote</h2>
+  <p>A estrutura do pacote separa o executável, os recursos empacotados e os scripts externos. A pasta <code>resources</code> contém o arquivo <code>app.asar</code> e uma subpasta <code>resources</code> com os scripts PowerShell e os arquivos de identidade visual. A raiz portátil contém o executável e as pastas geradas em tempo de execução. A figura 2 apresenta a árvore de armazenamento dos relatórios e a posição dos principais arquivos.</p>
+
+  <figure id="fig-2">
+    <figcaption>Figura 2 – Estrutura de armazenamento dos relatórios e arquivos do pacote</figcaption>
+    <img src="imagens/fig-18-estrutura-pastas.png" alt="Árvore de diretórios com a pasta Relatorios organizada por setor, computador e data, os quatro formatos de arquivo por execução, a pasta _AcoesLocais e a estrutura da raiz portátil.">
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1, main.js e consolidar.js.</p>
+  </figure>
+
+  <p>O quadro 2 descreve os principais caminhos. Os nomes entre sinais de menor e maior representam valores variáveis.</p>
+
+  <div class="quadro" id="qua-2">
+    <p class="quadro-titulo">Quadro 2 – Estrutura de pastas e arquivos do pacote</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:40%">Caminho</th><th>Conteúdo e função</th></tr></thead>
+        <tbody>
+          <tr><td><code>Auditoria TI.exe</code></td><td>Executável do aplicativo. Sua pasta é a raiz portátil.</td></tr>
+          <tr><td><code>resources\app.asar</code></td><td>Código empacotado da interface, do processo principal, do preload e dos módulos de consolidação e sincronização.</td></tr>
+          <tr><td><code>resources\resources\AUDITORIA.ps1</code></td><td>Script principal de auditoria, com as nove etapas e o template do relatório HTML.</td></tr>
+          <tr><td><code>resources\resources\CONFIGURAR-BITLOCKER-USB.ps1</code></td><td>Configuração das oito políticas locais de BitLocker para unidades removíveis.</td></tr>
+          <tr><td><code>resources\resources\REBAIXAR-ADMINS-LOCAIS.ps1</code></td><td>Rebaixamento de contas locais do grupo Administradores, com confirmação.</td></tr>
+          <tr><td><code>resources\resources\REPARAR-RELACAO-CONFIANCA-DOMINIO.ps1</code></td><td>Verificação e reparo do canal seguro com o domínio.</td></tr>
+          <tr><td><code>Relatorios\&lt;SETOR&gt;\&lt;COMPUTADOR_DATA&gt;\</code></td><td>Relatórios de cada execução em HTML, CSV, TXT e JSON.</td></tr>
+          <tr><td><code>Relatorios\_AcoesLocais\</code></td><td>Logs das ações administrativas e das sincronizações.</td></tr>
+          <tr><td><code>Dashboard.html</code></td><td>Painel consolidado gerado a partir dos arquivos JSON.</td></tr>
+          <tr><td><code>%USERPROFILE%\Desktop\Relatorios\</code></td><td>Cópia espelhada dos relatórios na Área de Trabalho do usuário que executou a auditoria.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir do pacote distribuído.</p>
+  </div>
+
+  <h2 id="s3-4">3.4 Primeiro uso</h2>
+  <p>O primeiro uso pode ser dividido em cinco passos:</p>
+  <ol>
+    <li><strong>Obter o pacote:</strong> copie a pasta completa do build correspondente para um pendrive ou para uma pasta local. Não separe o executável dos recursos.</li>
+    <li><strong>Verificar a integridade:</strong> confirme a origem do pacote e, quando disponível, compare o hash com o valor publicado pela equipe de TI.</li>
+    <li><strong>Executar:</strong> abra <code>Auditoria TI.exe</code>. O aplicativo inicia sem instalador e sem gravar serviços.</li>
+    <li><strong>Autorizar:</strong> ao iniciar uma auditoria, aceite a solicitação de UAC. A janela do PowerShell será aberta para as confirmações.</li>
+    <li><strong>Validar:</strong> ao final, abra o relatório HTML e confira se os quatro arquivos foram criados na pasta do setor e na Área de Trabalho.</li>
+  </ol>
+  <p>Na primeira execução, o dashboard pode exibir indicadores vazios se ainda não houver relatórios. Isso é esperado. Após a primeira auditoria, os indicadores passam a considerar a máquina auditada. Se a pasta <code>Relatorios</code> não existir, o aplicativo a cria no momento da gravação.</p>
+
+  <h2 id="s3-5">3.5 Atualização de versão</h2>
+  <p>A atualização é feita pela substituição do pacote. Como não há instalador nem banco de dados, basta preservar a pasta <code>Relatorios</code> e substituir os arquivos do aplicativo. Recomenda-se renomear a pasta antiga com a versão de origem, copiar a nova e manter os relatórios no mesmo nível da raiz portátil. Antes de descartar a versão anterior, confirme que a nova versão abre, lê os relatórios existentes e gera o dashboard corretamente.</p>
+  <p>Os relatórios JSON incluem o campo <code>SchemaVersion</code>, atualmente em <code>1.0</code>. A consolidação ignora arquivos que não contenham o vetor <code>Resultados</code> e registra os erros de leitura no dashboard. Essa tolerância permite que relatórios antigos coexistam com versões novas, desde que o esquema permaneça compatível. Mudanças incompatíveis devem ser acompanhadas de nova versão do esquema e de rotina de migração.</p>
+
+  <h2 id="s3-6">3.6 Cuidados de operação</h2>
+  <p>O uso de mídia removível exige atenção à confidencialidade. Os relatórios contêm nome do computador, setor, usuário de execução, lista de programas instalados, configuração de rede, membros do grupo Administradores e identificadores parciais de licença. Esses dados devem ser tratados como informação interna. Recomenda-se manter o pendrive sob guarda da equipe de TI, evitar cópias em computadores pessoais e remover os relatórios após o prazo de retenção definido pela organização.</p>
+  <p>Durante a execução, não remova o pendrive, não feche a janela do PowerShell e não interrompa o processo. A gravação dos relatórios ocorre ao final; a interrupção pode deixar arquivos incompletos. Se a janela for fechada acidentalmente, execute novamente a auditoria: novas execuções no mesmo dia reutilizam a pasta e preservam os arquivos anteriores. O capítulo 15 apresenta os procedimentos de solução de problemas mais frequentes.</p>
+</section>

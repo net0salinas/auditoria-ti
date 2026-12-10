@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual do Operador — Auditoria TI</title>
+<link rel="stylesheet" href="../assets/operador.css">
+</head>
+<body>
+
+<section class="capa">
+  <p class="instituicao">Farma Ponte<br>Tecnologia da Informação</p>
+  <h1 class="titulo">Manual do Operador</h1>
+  <p class="subtitulo">Auditoria TI — versão 1.11.0</p>
+  <p class="periodo">Procedimento de auditoria semestral de estações de trabalho</p>
+  <p class="autor">Valdir Salinas</p>
+  <p class="local">2026</p>
+</section>
+
+<section class="primeira">
+  <h1>1 · O que é e quando usar</h1>
+  <p>O <strong>Auditoria TI</strong> é um aplicativo portátil que verifica, em cada computador com Windows, as configurações de segurança, licenciamento, rede e inventário. Ele não precisa ser instalado: basta abrir o executável. Ao final, gera relatórios que mostram o que está em ordem e o que precisa de correção.</p>
+  <p>A auditoria é executada <strong>a cada seis meses</strong> (auditoria semestral) em todas as estações de trabalho da organização. O objetivo é manter o parque dentro do padrão corporativo e registrar as evidências de cada máquina.</p>
+  <p class="alerta"><strong>Importante:</strong> este guia cobre apenas a operação. Não execute ações que alteram a máquina (troca de senha, rebaixamento de contas, BitLocker) sem autorização do responsável.</p>
+</section>
+
+<section>
+  <h1>2 · Antes de começar</h1>
+  <p>Confira os itens abaixo antes de iniciar a auditoria em cada máquina:</p>
+  <ul>
+    <li><strong>Pacote completo:</strong> o executável e a pasta <strong>resources</strong> devem estar juntos (no pendrive ou em pasta local).</li>
+    <li><strong>Rede corporativa:</strong> a máquina deve estar conectada à rede da Farma Ponte.</li>
+    <li><strong>Energia:</strong> em notebooks, mantenha conectado à tomada.</li>
+    <li><strong>Espaço livre:</strong> verifique espaço na raiz portátil e na Área de Trabalho (relatórios serão gravados nos dois locais).</li>
+    <li><strong>Setor confirmado:</strong> saiba o setor correto da máquina antes de iniciar.</li>
+    <li><strong>Privilégio:</strong> a conta do operador precisa ter permissão de administrador local (será pedida confirmação do Windows).</li>
+    <li><strong>Senha padrão:</strong> tenha em mãos a senha corporativa, apenas se a troca da conta Administrador for autorizada.</li>
+  </ul>
+  <p class="dica"><strong>Dica:</strong> feche programas pesados antes de iniciar. A consulta ao Windows Update é a etapa mais demorada.</p>
+</section>
+
+<section>
+  <h1>3 · Passo a passo da execução</h1>
+
+  <h2>3.1 Abrir o aplicativo e iniciar</h2>
+  <ol>
+    <li>Abra o arquivo <strong>Auditoria TI.exe</strong>. A tela inicial é o dashboard executivo.</li>
+    <li>Na barra lateral, clique em <strong>Nova auditoria</strong>.</li>
+    <li>Selecione o <strong>setor</strong> da máquina na lista.</li>
+    <li>Clique em <strong>Iniciar verificações</strong>.</li>
+    <li>Quando o Windows pedir confirmação (UAC), clique em <strong>Sim</strong>.</li>
+  </ol>
+
+  <figure>
+    <figcaption>Tela de nova auditoria: selecione o setor e clique em “Iniciar verificações”.</figcaption>
+    <img src="../imagens/fig-05-auditoria.png" alt="Tela de nova auditoria com o seletor de setor, o botão Iniciar verificações e a barra de progresso.">
+  </figure>
+
+  <h2>3.2 Acompanhar o progresso</h2>
+  <p>O aplicativo abre uma <strong>janela do PowerShell</strong> e mostra o progresso na tela. Não feche a janela do PowerShell e não remova o pendrive durante a execução. A barra indica o percentual e a etapa corrente.</p>
+
+  <figure>
+    <figcaption>Auditoria em execução, com a barra de progresso e a etapa corrente.</figcaption>
+    <img src="../imagens/fig-06-auditoria-execucao.png" alt="Tela de auditoria com a barra de progresso em 64 por cento e a etapa 6 de 9.">
+  </figure>
+
+  <h2>3.3 Responder às perguntas (somente se aparecerem)</h2>
+  <p>Ao final, a janela do PowerShell pode fazer duas perguntas:</p>
+  <ul>
+    <li><strong>Ativar a conta Administrador local?</strong> Responda <strong>S</strong> somente se a ativação estiver autorizada.</li>
+    <li><strong>Alterar a senha do Administrador?</strong> Responda <strong>S</strong> somente se a troca estiver autorizada. A senha é digitada na própria janela, tem no mínimo 14 caracteres e <strong>nunca</strong> é anotada ou salva.</li>
+  </ul>
+  <p class="alerta"><strong>Atenção:</strong> se não houver autorização, responda com qualquer outra tecla (ou Enter) para manter tudo como está.</p>
+
+  <h2>3.4 Conferir o relatório</h2>
+  <p>Ao final, são gerados <strong>quatro arquivos</strong> por máquina: <strong>HTML</strong> (para ler), <strong>CSV</strong> (planilha), <strong>TXT</strong> (resumo) e <strong>JSON</strong> (dados). Eles ficam na pasta <strong>Relatorios</strong> (junto ao aplicativo) e copiados na <strong>Área de Trabalho</strong>.</p>
+
+  <figure>
+    <figcaption>Relatório individual em HTML, com o resumo por status e a tabela de resultados.</figcaption>
+    <img src="../imagens/fig-13-relatorio.png" alt="Relatório HTML com cabeçalho de identificação, cartões de resumo e a tabela de resultados.">
+  </figure>
+</section>
+
+<section>
+  <h1>4 · As 9 etapas em resumo</h1>
+  <p>A auditoria percorre nove etapas em sequência. A tabela mostra o que cada uma verifica e o que gera alerta.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th style="width:6%">#</th><th style="width:24%">Etapa</th><th style="width:38%">O que verifica</th><th>O que chama atenção</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td>Domínio</td><td>Associação ao domínio da empresa e canal seguro.</td><td>Máquina fora do domínio ou canal seguro com falha.</td></tr>
+        <tr><td>2</td><td>Programas instalados</td><td>Lista de softwares instalados na máquina.</td><td>Torrent/P2P ou programas de acesso remoto sem autorização.</td></tr>
+        <tr><td>3</td><td>Antivírus e GLPI</td><td>Presença do Bitdefender e do agente de inventário.</td><td>Bitdefender ou agente ausentes.</td></tr>
+        <tr><td>4</td><td>Serviços</td><td>Serviços automáticos fora do padrão.</td><td>Serviços suspeitos ou de acesso remoto.</td></tr>
+        <tr><td>5</td><td>Windows Update</td><td>Atualizações pendentes de instalar.</td><td>Muitas atualizações pendentes.</td></tr>
+        <tr><td>6</td><td>Rede</td><td>IP, gateway e DNS de cada interface.</td><td>DNS ou gateway fora do padrão corporativo.</td></tr>
+        <tr><td>7</td><td>Administradores locais</td><td>Contas do grupo Administradores.</td><td>Contas extras além do Administrador interno.</td></tr>
+        <tr><td>8</td><td>Licença Windows</td><td>Status de ativação do Windows.</td><td>Windows não ativado.</td></tr>
+        <tr><td>9</td><td>Conta Administrador</td><td>Estado da conta interna e troca de senha.</td><td>Interativo: só altera com autorização.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h1>5 · Como ler o resultado</h1>
+  <p>Cada verificação recebe um <strong>status</strong>, identificado por cor. A leitura é a mesma no aplicativo, no relatório e no dashboard.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th style="width:20%">Status</th><th style="width:44%">Significado</th><th>O que fazer</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="tag aprovado">APROVADO</span></td><td>Está dentro do padrão.</td><td>Nada a fazer.</td></tr>
+        <tr><td><span class="tag atencao">ATENÇÃO</span></td><td>Precisa ser conferido; não é falha automática.</td><td>Validar o caso com o responsável.</td></tr>
+        <tr><td><span class="tag reprovado">REPROVADO</span></td><td>Uma regra foi descumprida.</td><td>Corrigir e reauditar.</td></tr>
+        <tr><td><span class="tag info">INFORMATIVO</span></td><td>Apenas registro de contexto.</td><td>Nenhuma ação; serve para inventário.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Os indicadores principais são a <strong>taxa de reprovação</strong> e a <strong>quantidade de itens em atenção</strong>. Itens “Informativo” não entram no cálculo de conformidade.</p>
+</section>
+
+<section>
+  <h1>6 · Dashboard consolidado</h1>
+  <p>Depois de auditar várias máquinas, gere o dashboard para ver o panorama de todo o parque em uma única tela.</p>
+  <ol>
+    <li>No menu, clique em <strong>Relatórios e dados</strong>.</li>
+    <li>Clique em <strong>Gerar dashboard consolidado</strong>.</li>
+    <li>O arquivo <strong>Dashboard.html</strong> é criado e aberto no navegador.</li>
+  </ol>
+  <p>O dashboard mostra quatro indicadores: <strong>máquinas auditadas</strong>, <strong>taxa de reprovação</strong>, <strong>verificações reprovadas</strong> e <strong>itens que exigem atenção</strong>. Use o filtro por setor para analisar uma área específica.</p>
+
+  <figure>
+    <figcaption>Dashboard consolidado com os indicadores, gráficos e a lista de reprovações.</figcaption>
+    <img src="../imagens/fig-15-dashboard-consolidado.png" alt="Dashboard com cartões de indicadores, gráfico de reprovação, gráfico de conformidade e tabelas.">
+  </figure>
+
+  <p class="dica"><strong>Dica:</strong> gere o dashboard ao final de cada lote de máquinas, não a cada auditoria individual.</p>
+</section>
+
+<section>
+  <h1>7 · Enviar os relatórios para a rede</h1>
+  <p>A sincronização envia os relatórios para o compartilhamento da rede. Ela <strong>só adiciona arquivos novos</strong> — nunca apaga nem substitui.</p>
+  <ol>
+    <li>No menu, clique em <strong>Relatórios e dados</strong> → <strong>Sincronizar relatórios com a rede</strong>.</li>
+    <li>Selecione a <strong>pasta de destino</strong> na rede.</li>
+    <li>Confira o <strong>resumo</strong> (quantos arquivos novos, quantos já existem) e confirme.</li>
+    <li>Acompanhe o progresso e, ao final, confira o log gerado.</li>
+  </ol>
+
+  <figure>
+    <figcaption>Fluxo da sincronização: coleta local, escolha do destino e cópia exclusiva.</figcaption>
+    <img src="../imagens/fig-17-sincronizacao.png" alt="Diagrama com as etapas de coleta, planejamento, seleção de destino, confirmação e cópia.">
+  </figure>
+
+  <p class="alerta"><strong>Atenção:</strong> confirme o destino antes de copiar. Se escolher a pasta errada, cancele e refaça.</p>
+</section>
+
+<section>
+  <h1>8 · Ferramentas de apoio</h1>
+  <p>Além da auditoria, o aplicativo tem ferramentas de diagnóstico que só leem informações (não alteram nada). Use-as para investigar um problema específico durante o atendimento.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th style="width:22%">Ferramenta</th><th>Quando usar</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Antivírus</td><td>Conferir estado do Windows Defender e do Bitdefender.</td></tr>
+        <tr><td>Firewall</td><td>Verificar perfis do Firewall do Windows.</td></tr>
+        <tr><td>Usuários e administradores</td><td>Listar contas locais e membros do grupo Administradores.</td></tr>
+        <tr><td>Discos</td><td>Verificar espaço livre e saúde dos discos.</td></tr>
+        <tr><td>Desempenho</td><td>Conferir uso de CPU e memória.</td></tr>
+        <tr><td>Conectividade</td><td>Testar gateway, DNS e internet.</td></tr>
+        <tr><td>Adaptadores de rede</td><td>Ver endereços e estado das placas de rede.</td></tr>
+        <tr><td>Windows Update</td><td>Ver as últimas atualizações instaladas.</td></tr>
+        <tr><td>Integridade do Windows</td><td>Verificar corrupção do sistema (não repara).</td></tr>
+        <tr><td>Aplicativos instalados</td><td>Listar programas e versões.</td></tr>
+        <tr><td>Eventos críticos</td><td>Ver eventos de erro recentes do sistema.</td></tr>
+        <tr><td>Serviços essenciais</td><td>Conferir estado dos serviços importantes.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="dica"><strong>Dica:</strong> os resultados dessas ferramentas não são salvos nos relatórios oficiais. Se precisar registrar, copie o texto ou tire uma captura de tela.</p>
+</section>
+
+<section>
+  <h1>9 · Ações administrativas (com autorização)</h1>
+  <p>O aplicativo oferece atalhos para ações que <strong>alteram</strong> a máquina. Use-as somente com autorização do responsável e, de preferência, dentro de uma janela de manutenção.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th style="width:24%">Ação</th><th style="width:40%">O que faz</th><th>Cuidado</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Configurar BitLocker USB</td><td>Grava políticas locais de BitLocker para pen drives.</td><td><strong>Reinicia a máquina</strong> ao final.</td></tr>
+        <tr><td>Rebaixar administradores locais</td><td>Remove contas locais do grupo Administradores.</td><td>Exige confirmação; preserva contas essenciais.</td></tr>
+        <tr><td>Reparar relação de confiança</td><td>Corrige o erro de domínio “não confiável”.</td><td>Pode pedir credencial e reiniciar.</td></tr>
+        <tr><td>Outros usuários</td><td>Abre a tela de contas do Windows.</td><td>Não altera nada por conta própria.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="alerta"><strong>Atenção:</strong> o reinício pode interromper trabalho não salvo. Avise o usuário antes de executar qualquer ação que reinicie a máquina.</p>
+</section>
+
+<section>
+  <h1>10 · Problemas comuns e soluções</h1>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th style="width:30%">Problema</th><th style="width:34%">Causa provável</th><th>Solução</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>A janela de confirmação não apareceu</td><td>UAC foi cancelado.</td><td>Repita a auditoria e clique em “Sim”.</td></tr>
+        <tr><td>“Script não encontrado”</td><td>Pacote incompleto ou movido.</td><td>Restaure a pasta <strong>resources</strong> e tente de novo.</td></tr>
+        <tr><td>Relatórios não foram criados</td><td>Sem permissão ou sem espaço.</td><td>Verifique espaço e permissões.</td></tr>
+        <tr><td>Dashboard vazio</td><td>Nenhum relatório válido ainda.</td><td>Execute ao menos uma auditoria antes.</td></tr>
+        <tr><td>Sincronização sem acesso</td><td>Sem permissão na pasta de rede.</td><td>Verifique conexão e permissão de leitura/gravação.</td></tr>
+        <tr><td>Senha rejeitada</td><td>Menos de 14 caracteres ou confirmação diferente.</td><td>Repita com senha compatível.</td></tr>
+        <tr><td>Máquina reiniciou após BitLocker</td><td>Comportamento normal do script.</td><td>Avise o usuário e faça em janela de manutenção.</td></tr>
+        <tr><td>Barra travada por vários minutos</td><td>Janela do PowerShell aguardando resposta.</td><td>Olhe a janela e responda à pergunta.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h1>11 · Checklist final da auditoria</h1>
+  <p>Preencha este checklist a cada máquina auditada.</p>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th style="width:8%">#</th><th>Verificação</th><th style="width:16%">Concluído</th></tr>
+        <tr><td>1</td><td>Pacote íntegro e setor confirmado.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>2</td><td>Máquina na rede e na energia.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>3</td><td>Auditoria iniciada e UAC autorizado.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>4</td><td>Janela do PowerShell acompanhada até o fim.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>5</td><td>Relatório HTML aberto e conferido.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>6</td><td>Quatro arquivos presentes (HTML, CSV, TXT, JSON).</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>7</td><td>Reprovações anotadas para correção.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>8</td><td>Dashboard gerado ao final do lote.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>9</td><td>Relatórios sincronizados com a rede.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+        <tr><td>10</td><td>Registro do atendimento atualizado.</td><td class="checkbox">☐ Sim &nbsp;☐ Não</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:10pt"><strong>Computador:</strong> ______________________ &nbsp;&nbsp; <strong>Setor:</strong> ______________________</p>
+  <p><strong>Técnico:</strong> ______________________ &nbsp;&nbsp; <strong>Data:</strong> ____/____/______</p>
+</section>
+
+<script>
+window.PagedConfig = {
+  auto: true,
+  before: function () {
+    var imagens = Array.prototype.slice.call(document.images);
+    return Promise.all(imagens.map(function (img) {
+      if (img.complete) return Promise.resolve();
+      return new Promise(function (resolve) {
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+    }));
+  },
+  after: function () {
+    window.__pagedDone = true;
+    window.__pagedPages = document.querySelectorAll('.pagedjs_page').length;
+  }
+};
+</script>
+<script src="../assets/paged.polyfill.min.js"></script>
+</body>
+</html>

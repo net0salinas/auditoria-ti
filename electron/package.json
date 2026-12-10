@@ -1,0 +1,9 @@
+{
+  "name": "fp-ti-hardware-auditoria",
+  "version": "1.11.0",
+  "description": "Auditoria TI | Auditoria de computadores",
+  "main": "main.js",
+  "author": "Valdir Salinas",
+  "license": "UNLICENSED",
+  "productName": "Auditoria TI"
+}

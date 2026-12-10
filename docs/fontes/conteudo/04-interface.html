@@ -1,0 +1,58 @@
+<section class="capitulo" id="cap-4">
+  <h1 id="cap-4-titulo">4 Interface e navegação</h1>
+
+  <p>A interface do Auditoria TI foi organizada para que o operador encontre, em poucos cliques, a ação principal, os relatórios e as ferramentas de apoio. A janela utiliza uma barra lateral fixa, uma área central de conteúdo e componentes visuais que indicam o estado de cada operação. Este capítulo descreve a estrutura da interface, as telas e os padrões de interação. As capturas foram produzidas com dados fictícios, preservando a aparência real do aplicativo.</p>
+
+  <h2 id="s4-1">4.1 Princípios de organização</h2>
+  <p>A interface segue quatro princípios. O primeiro é a <strong>separação entre consulta e alteração</strong>: as ferramentas de diagnóstico são somente leitura e não gravam nos relatórios oficiais; as ações que alteram o sistema ficam em áreas identificadas e exigem confirmação. O segundo é a <strong>visão consolidada antes do detalhe</strong>: o dashboard apresenta indicadores e tendências; o relatório individual permite investigar cada achado. O terceiro é a <strong>consistência de status</strong>: as mesmas cores e rótulos são usados no aplicativo, no relatório e no dashboard. O quarto é a <strong>tolerância a falhas</strong>: mensagens explicam o que ocorreu e qual é o próximo passo, sem expor detalhes internos desnecessários.</p>
+
+  <h2 id="s4-2">4.2 Janela principal</h2>
+  <p>A janela abre no dashboard executivo, com largura inicial de 1180 por 780 pixels e tamanho mínimo de 960 por 650 pixels. A barra superior exibe a identidade visual e a versão. A barra lateral esquerda concentra a navegação principal, o acesso às ferramentas e os atalhos administrativos. A área central apresenta o conteúdo da tela selecionada. O menu do sistema é ocultado automaticamente para ampliar a área útil.</p>
+  <p>Os itens de navegação são agrupados em três blocos: <strong>Visão geral</strong>, com o dashboard executivo; <strong>Operação</strong>, com nova auditoria e central de relatórios; e <strong>Ferramentas</strong>, com as verificações de diagnóstico. O bloco de ferramentas é expansível e mantém o estado aberto durante a sessão. Os atalhos administrativos aparecem ao final da barra lateral e são visualmente distintos das verificações somente leitura.</p>
+
+  <figure id="fig-3">
+    <figcaption>Figura 3 – Menu lateral com os blocos de navegação e as ferramentas de diagnóstico</figcaption>
+    <img src="imagens/fig-12-menu-lateral.png" alt="Barra lateral escura com a marca Farma Ponte, os itens Dashboard executivo, Nova auditoria e Relatórios, além do bloco expansível de ferramentas e dos atalhos administrativos.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s4-3">4.3 Dashboard executivo</h2>
+  <p>O dashboard executivo é a tela inicial. Ele apresenta quatro indicadores principais — máquinas auditadas, taxa de reprovação, verificações reprovadas e itens que exigem atenção —, dois gráficos de apoio e duas tabelas. Os indicadores consideram a auditoria mais recente de cada computador. O filtro por setor permite restringir todos os elementos da tela a uma área específica.</p>
+  <p>O gráfico de barras “Principais pontos de reprovação” mostra o percentual de máquinas afetadas por verificação. O gráfico de rosca “Distribuição de conformidade” apresenta a proporção de verificações aprovadas, em atenção e reprovadas. A tabela “Desempenho por setor” compara máquinas e ocorrências por área. A tabela “Auditorias mais recentes” lista o último registro de cada computador, com data e status.</p>
+
+  <figure id="fig-4">
+    <figcaption>Figura 4 – Dashboard executivo com indicadores consolidados</figcaption>
+    <img src="imagens/fig-03-dashboard.png" alt="Tela inicial do aplicativo com quatro cartões de indicadores, gráfico de barras de reprovações, gráfico de rosca de conformidade, tabela por setor e lista de auditorias recentes.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <p>O seletor de setor é o principal instrumento de análise. Ao escolher uma área, os cartões, os gráficos e as tabelas são recalculados. A figura 5 ilustra o filtro aplicado ao setor Financeiro. Observe que o número de máquinas diminui, mas os critérios de cálculo permanecem os mesmos. O botão de atualização ao lado do seletor relê os arquivos JSON e atualiza a tela sem reiniciar o aplicativo.</p>
+
+  <figure id="fig-5">
+    <figcaption>Figura 5 – Dashboard executivo filtrado pelo setor Financeiro</figcaption>
+    <img src="imagens/fig-04-dashboard-setor.png" alt="Dashboard com o filtro Financeiro selecionado, exibindo apenas as máquinas e os indicadores desse setor.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s4-4">4.4 Nova auditoria</h2>
+  <p>A tela “Nova auditoria” concentra a configuração e o acompanhamento da coleta. O operador seleciona o setor da máquina e inicia as verificações. Durante a execução, a tela exibe o percentual, a barra de progresso e a etapa corrente. Ao final, o botão é reabilitado e o aplicativo informa a conclusão. O capítulo 5 detalha o fluxo completo.</p>
+  <p>O seletor de setor utiliza os códigos fixos definidos no script. A escolha é enviada ao processo principal, que valida o valor antes de montar a linha de comando. Valores inválidos são convertidos para “OUTROS”, evitando a criação de pastas com nomes arbitrários. Essa validação é uma medida de segurança e de consistência do armazenamento.</p>
+
+  <h2 id="s4-5">4.5 Central de relatórios</h2>
+  <p>A tela “Relatórios e dados” oferece quatro cartões de ação: gerar dashboard consolidado, abrir os relatórios das auditorias, explorar a pasta do aplicativo ou pendrive e abrir a Área de Trabalho. Cada cartão descreve o efeito da ação e o local afetado. A geração do dashboard é a única ação que grava um novo arquivo; as demais apenas abrem pastas no Explorador de Arquivos.</p>
+  <p>A central também exibe uma mensagem de estado abaixo dos cartões. Quando o dashboard é gerado, a mensagem informa quantos relatórios, máquinas e reprovações foram considerados. Se a pasta de relatórios não for encontrada, o aplicativo oferece a opção de selecionar uma pasta manualmente. O capítulo 7 descreve os formatos e a organização dos arquivos.</p>
+
+  <h2 id="s4-6">4.6 Ferramentas de diagnóstico</h2>
+  <p>A tela de ferramentas é aberta pelos itens do bloco “Ferramentas”. Ela apresenta o título e a descrição da verificação selecionada, um botão para executar e uma área de resultados. Enquanto nenhuma ferramenta é escolhida, a área exibe um estado vazio. Após a execução, os itens são apresentados em rótulo e valor, com uma nota indicando que os dados são locais e não integram os relatórios oficiais. O capítulo 9 relaciona as dezessete ferramentas.</p>
+
+  <h2 id="s4-7">4.7 Auditoria do Microsoft Office</h2>
+  <p>A tela de auditoria do Office é independente das demais. Ela consulta o produto instalado, a versão, a arquitetura, o tipo de instalação, o estado de ativação e as contas presentes no perfil atual. A consulta é somente leitura e não altera licenças ou configurações. Os resultados são exibidos em cartões e em uma lista de aplicativos encontrados. O capítulo 10 detalha os campos e as limitações.</p>
+
+  <h2 id="s4-8">4.8 Estados, mensagens e feedback</h2>
+  <p>A interface utiliza pílulas de status para indicar o estado das operações: AGUARDANDO, EM EXECUÇÃO, CONCLUÍDO e ERRO. As mensagens são exibidas em áreas com <code>aria-live</code>, para que leitores de tela anunciem mudanças. O progresso da auditoria é atualizado a cada leitura do arquivo temporário, com intervalo de 700 milissegundos. A sincronização também envia eventos de progresso, permitindo acompanhar o escaneamento e a cópia.</p>
+  <p>Quando uma operação falha, a mensagem procura distinguir causas: autorização cancelada, script não encontrado, pasta inacessível, política de execução bloqueando o PowerShell ou ausência de confirmação do script. Essa distinção evita que o operador interprete uma falha de permissão como sucesso silencioso. O capítulo 15 apresenta a tabela de problemas e soluções.</p>
+
+  <h2 id="s4-9">4.9 Acessibilidade e usabilidade</h2>
+  <p>A interface utiliza elementos HTML semânticos, rótulos associados aos campos, textos alternativos nas imagens e contraste adequado entre texto e fundo. A navegação por teclado alcança os botões e os seletores na ordem visual. As tabelas possuem cabeçalhos identificados. A documentação em tela reproduz essas preocupações: o sumário lateral é navegável, há um link para saltar diretamente ao conteúdo e as figuras possuem descrição textual.</p>
+  <p>Recomenda-se que o operador utilize a interface maximizada em telas pequenas e que verifique a escala de exibição do Windows. Em estações com leitores de tela, os resultados das ferramentas podem ser lidos na ordem dos rótulos e valores. A janela do PowerShell, por sua vez, é uma interface de console e não herda os recursos de acessibilidade da aplicação.</p>
+</section>

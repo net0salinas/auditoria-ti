@@ -1,0 +1,154 @@
+<section class="capitulo apendice" id="apendice-a">
+  <h1 id="apendice-a-titulo">Apêndice A – Estrutura completa do pacote e dos relatórios</h1>
+
+  <p>A árvore abaixo representa a organização do pacote distribuído e os arquivos gerados em tempo de execução. Os nomes entre sinais de menor e maior são variáveis.</p>
+
+  <pre><code>&lt;raiz do pacote&gt;\
+├── Auditoria TI.exe
+├── resources\
+│   ├── app.asar
+│   ├── icon.ico
+│   └── resources\
+│       ├── AUDITORIA.ps1
+│       ├── CONFIGURAR-BITLOCKER-USB.ps1
+│       ├── REBAIXAR-ADMINS-LOCAIS.ps1
+│       ├── REPARAR-RELACAO-CONFIANCA-DOMINIO.ps1
+│       └── logo-farma-ponte.png
+├── Relatorios\
+│   ├── &lt;SETOR&gt;\
+│   │   └── &lt;COMPUTADOR&gt;_&lt;AAAA-MM-DD&gt;\
+│   │       ├── Auditoria_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD_HHMMSS&gt;.html
+│   │       ├── Auditoria_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD_HHMMSS&gt;.csv
+│   │       ├── Auditoria_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD_HHMMSS&gt;.txt
+│   │       └── Auditoria_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD_HHMMSS&gt;.json
+│   └── _AcoesLocais\
+│       ├── Sincronizacao_&lt;AAAAMMDD_HHMMSS&gt;.txt
+│       ├── RebaixarAdmins_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD-HHMMSS&gt;.txt
+│       └── RelacaoConfianca_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD-HHMMSS&gt;.txt
+└── Dashboard.html</code></pre>
+
+  <p class="fonte">Fonte: elaborado pelo autor (2026) a partir do pacote distribuído.</p>
+
+  <p>Na Área de Trabalho do usuário, o espelho é criado em <code>Relatorios\&lt;SETOR&gt;\&lt;COMPUTADOR&gt;_&lt;AAAA-MM-DD&gt;\</code>. A cópia contém os mesmos quatro arquivos da raiz portátil. A pasta <code>_AcoesLocais</code> não é copiada para a Área de Trabalho nem sincronizada com a rede.</p>
+</section>
+
+<section class="capitulo apendice" id="apendice-b">
+  <h1 id="apendice-b-titulo">Apêndice B – Exemplos de CSV e TXT</h1>
+
+  <p>O CSV abaixo é abreviado e usa dados fictícios. O separador é ponto e vírgula e a codificação é UTF-8. A primeira linha contém os nomes das colunas.</p>
+
+  <pre><code>DataHora;Computador;Setor;UsuarioExecucao;Categoria;Item;Status;Detalhes
+2026-12-08 09:12:00;FP-TI-01;TI;EXEMPLO\operador.demo;Execucao;Permissao administrativa;APROVADO;Execucao elevada.
+2026-12-08 09:12:00;FP-TI-01;TI;EXEMPLO\operador.demo;Dominio;Associacao ao dominio;APROVADO;Associado a exemplo.local.
+2026-12-08 09:12:00;FP-TI-01;TI;EXEMPLO\operador.demo;Rede;Ethernet - DNS primario;APROVADO;Encontrado: 10.0.5.14; Obrigatorio: 10.0.5.14.</code></pre>
+
+  <p class="fonte">Fonte: elaborado pelo autor (2026) com dados fictícios.</p>
+
+  <p>O TXT abaixo reproduz o resumo e parte dos detalhes. O formato é texto simples, sem cores ou tabelas.</p>
+
+  <pre><code>AUDITORIA DE TI - FARMAPONTE
+Computador: FP-TI-01
+Setor: TI
+Usuario de execucao: EXEMPLO\operador.demo
+Data/Hora: 2026-12-08 09:12:00
+Execucao elevada: True
+
+RESUMO POR STATUS
+APROVADO: 9
+ATENCAO: 2
+INFORMATIVO: 7
+
+DETALHES
+[APROVADO] Execucao - Permissao administrativa: Execucao elevada.
+[APROVADO] Dominio - Associacao ao dominio: Associado a exemplo.local.
+[ATENCAO] Servicos - Servico para revisao: Servico: TeamViewer; Estado: Running.</code></pre>
+
+  <p class="fonte">Fonte: elaborado pelo autor (2026) com dados fictícios.</p>
+</section>
+
+<section class="capitulo apendice" id="apendice-c">
+  <h1 id="apendice-c-titulo">Apêndice C – Checklist de execução e validação</h1>
+
+  <p>O checklist apoia a execução padronizada e a conferência dos artefatos. Pode ser impresso e anexado ao chamado ou à ordem de serviço.</p>
+
+  <div class="table-wrap">
+    <table class="compacta">
+      <thead><tr><th style="width:8%">#</th><th>Item de verificação</th><th style="width:14%">Concluído</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Pacote íntegro e build compatível com a arquitetura do sistema.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>2</td><td>Espaço livre na raiz portátil e na Área de Trabalho.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>3</td><td>Máquina conectada à rede corporativa e à energia elétrica.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>4</td><td>Setor conferido com o inventário ou o responsável.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>5</td><td>UAC autorizado e janela do PowerShell acompanhada.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>6</td><td>Confirmações de ativação da conta e troca de senha registradas.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>7</td><td>Relatório HTML aberto e conferido.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>8</td><td>Quatro arquivos presentes na raiz e na Área de Trabalho.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>9</td><td>Dashboard gerado e indicadores consistentes.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>10</td><td>Sincronização concluída e log conferido.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>11</td><td>Relatórios locais tratados conforme a retenção.</td><td>☐ Sim ☐ Não</td></tr>
+        <tr><td>12</td><td>Chamado ou ordem de serviço atualizado com o resultado.</td><td>☐ Sim ☐ Não</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="fonte">Fonte: elaborado pelo autor (2026).</p>
+</section>
+
+<section class="capitulo apendice" id="apendice-d">
+  <h1 id="apendice-d-titulo">Apêndice D – Modelo de registro de atendimento</h1>
+
+  <p>O modelo abaixo é uma sugestão de registro para acompanhar a execução e as correções. Não substitui o procedimento formal da organização.</p>
+
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th style="width:28%">Campo</th><th>Preenchimento</th></tr>
+        <tr><td>Data e hora</td><td>&nbsp;</td></tr>
+        <tr><td>Computador / patrimônio</td><td>&nbsp;</td></tr>
+        <tr><td>Setor</td><td>&nbsp;</td></tr>
+        <tr><td>Usuário responsável</td><td>&nbsp;</td></tr>
+        <tr><td>Técnico executor</td><td>&nbsp;</td></tr>
+        <tr><td>Versão do aplicativo</td><td>1.11.0</td></tr>
+        <tr><td>Relatórios gerados</td><td>☐ HTML ☐ CSV ☐ TXT ☐ JSON</td></tr>
+        <tr><td>Achados reprovados</td><td>&nbsp;</td></tr>
+        <tr><td>Achados em atenção</td><td>&nbsp;</td></tr>
+        <tr><td>Ações administrativas executadas</td><td>☐ BitLocker ☐ Rebaixamento ☐ Domínio ☐ Nenhuma</td></tr>
+        <tr><td>Correções realizadas</td><td>&nbsp;</td></tr>
+        <tr><td>Pendências e prazos</td><td>&nbsp;</td></tr>
+        <tr><td>Observações</td><td>&nbsp;</td></tr>
+        <tr><td>Assinatura do técnico</td><td>&nbsp;</td></tr>
+        <tr><td>Ciência do usuário / responsável</td><td>&nbsp;</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="fonte">Fonte: elaborado pelo autor (2026).</p>
+
+  <p>Recomenda-se anexar o relatório HTML ou o PDF gerado e registrar o caminho dos arquivos na rede. Em atendimentos que envolvam reinício ou alteração de privilégios, a ciência do usuário deve ser obtida antes da execução, sempre que possível.</p>
+</section>
+
+<section class="capitulo apendice" id="apendice-e">
+  <h1 id="apendice-e-titulo">Apêndice E – Glossário técnico</h1>
+
+  <div class="table-wrap">
+    <table class="compacta">
+      <thead><tr><th style="width:24%">Termo</th><th>Definição no contexto deste documento</th></tr></thead>
+      <tbody>
+        <tr><td>Achado</td><td>Registro individual de uma verificação, com categoria, item, status e detalhes.</td></tr>
+        <tr><td>ASAR</td><td>Formato de arquivo que empacota o código do aplicativo Electron.</td></tr>
+        <tr><td>Canal seguro</td><td>Relação de confiança entre o computador e o domínio, validada por <code>Test-ComputerSecureChannel</code>.</td></tr>
+        <tr><td>Conformidade</td><td>Proporção de verificações aprovadas em relação às avaliadas; não inclui itens informativos.</td></tr>
+        <tr><td>Context isolation</td><td>Recurso do Electron que separa o contexto da página do contexto do preload.</td></tr>
+        <tr><td>CSP</td><td>Política que restringe origens de scripts, estilos e imagens carregados pela interface.</td></tr>
+        <tr><td>Dashboard</td><td>Painel HTML consolidado com indicadores, gráficos e tabelas.</td></tr>
+        <tr><td>GLPI Agent</td><td>Agente de inventário e gestão de ativos usado na organização.</td></tr>
+        <tr><td>IPC</td><td>Comunicação entre o processo de renderização e o processo principal do Electron.</td></tr>
+        <tr><td>JSON</td><td>Formato estruturado usado para armazenar e consolidar os achados.</td></tr>
+        <tr><td>LGPD</td><td>Lei nº 13.709/2018, que dispõe sobre o tratamento de dados pessoais no Brasil.</td></tr>
+        <tr><td>Preload</td><td>Script executado antes da página, responsável por expor a API restrita ao renderer.</td></tr>
+        <tr><td>RID-500</td><td>Identificador da conta interna Administrador do Windows.</td></tr>
+        <tr><td>SchemaVersion</td><td>Campo que indica a versão do esquema do relatório JSON.</td></tr>
+        <tr><td>UAC</td><td>Mecanismo do Windows que solicita consentimento para elevação de privilégios.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="fonte">Fonte: elaborado pelo autor (2026).</p>
+</section>

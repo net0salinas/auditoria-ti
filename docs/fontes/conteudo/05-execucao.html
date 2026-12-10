@@ -1,0 +1,120 @@
+<section class="capitulo" id="cap-5">
+  <h1 id="cap-5-titulo">5 Execução da auditoria</h1>
+
+  <p>A auditoria é a operação central do aplicativo. Ela coleta evidências da máquina local, classifica os resultados e grava quatro arquivos. A execução é conduzida por um script PowerShell elevado, iniciado pelo processo principal do Electron. Este capítulo descreve o procedimento, as nove etapas, as interações com o operador, os artefatos gerados e as situações de falha.</p>
+
+  <h2 id="s5-1">5.1 Preparação</h2>
+  <p>Antes de iniciar, confirme que o pacote está íntegro, que a máquina está conectada à rede corporativa e que o operador possui uma conta com privilégios administrativos locais. Feche aplicativos que possam consumir muitos recursos durante a consulta ao Windows Update. Verifique o espaço livre na raiz portátil e na Área de Trabalho. Se a máquina utiliza bateria, conecte-a à energia elétrica para evitar interrupção.</p>
+  <p>Reúna as informações necessárias às confirmações: o setor da máquina, a decisão sobre ativar a conta administradora local, caso esteja desativada, e a senha padrão corporativa, caso a troca seja autorizada. A senha não deve ser anotada em papel, mensagem ou arquivo. Ela será digitada diretamente na janela segura do PowerShell e mantida apenas em memória durante a operação.</p>
+
+  <h2 id="s5-2">5.2 Seleção do setor</h2>
+  <p>O setor determina a pasta em que os relatórios serão armazenados. A lista é fixa e codificada no script; não é possível criar setores arbitrários pela interface. O quadro 3 apresenta a correspondência entre código, nome e pasta.</p>
+
+  <div class="quadro" id="qua-3">
+    <p class="quadro-titulo">Quadro 3 – Setores, códigos e pastas de destino</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:14%">Código</th><th style="width:36%">Setor</th><th>Pasta em <code>Relatorios</code></th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>RH</td><td><code>RH\</code></td></tr>
+          <tr><td>2</td><td>FINANCEIRO</td><td><code>FINANCEIRO\</code></td></tr>
+          <tr><td>3</td><td>COMPRAS</td><td><code>COMPRAS\</code></td></tr>
+          <tr><td>4</td><td>MARKETING</td><td><code>MARKETING\</code></td></tr>
+          <tr><td>5</td><td>CONVENIO</td><td><code>CONVENIO\</code></td></tr>
+          <tr><td>6</td><td>GESTAO DE DADOS</td><td><code>GESTAO DE DADOS\</code></td></tr>
+          <tr><td>7</td><td>CONTABILIDADE</td><td><code>CONTABILIDADE\</code></td></tr>
+          <tr><td>8</td><td>TI</td><td><code>TI\</code></td></tr>
+          <tr><td>9</td><td>LOGISTICA</td><td><code>LOGISTICA\</code></td></tr>
+          <tr><td>10</td><td>REGULATORIOS</td><td><code>REGULATORIOS\</code></td></tr>
+          <tr><td>11</td><td>FISCAL</td><td><code>FISCAL\</code></td></tr>
+          <tr><td>0</td><td>OUTROS</td><td><code>OUTROS\</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1.</p>
+  </div>
+
+  <p>A escolha correta do setor é importante para a análise consolidada. Um relatório gravado em pasta diferente da área real da máquina distorce os indicadores por setor, embora o campo <code>Setor</code> do JSON preserve o valor informado. Quando houver dúvida, consulte o inventário ou o responsável pela área antes de iniciar.</p>
+
+  <h2 id="s5-3">5.3 Início e elevação</h2>
+  <p>Na tela “Nova auditoria”, selecione o setor e clique em “Iniciar verificações”. O processo principal valida o código, monta a linha de comando com os parâmetros <code>-SectorChoice</code> e <code>-OutputRoot</code> e solicita elevação por UAC. A execução ocorre em uma janela visível do PowerShell, necessária para as confirmações interativas e para a digitação segura da senha. O aplicativo permanece aberto e acompanha o progresso.</p>
+  <p>Se o usuário cancelar a elevação, nenhuma verificação é executada e o aplicativo informa a falha. Se o script não for encontrado, a mensagem indica o caminho ausente. Se já houver uma auditoria em andamento, o processo principal recusa uma segunda execução concorrente, evitando corrupção dos arquivos e disputa por recursos.</p>
+
+  <figure id="fig-6">
+    <figcaption>Figura 6 – Fluxo de execução da auditoria em nove etapas</figcaption>
+    <img src="imagens/fig-02-fluxo-auditoria.png" alt="Diagrama com as nove etapas da auditoria, os percentuais de progresso, os critérios de status e as observações sobre execução elevada e geração de relatórios.">
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1.</p>
+  </figure>
+
+  <figure id="fig-7">
+    <figcaption>Figura 7 – Tela de configuração da nova auditoria</figcaption>
+    <img src="imagens/fig-05-auditoria.png" alt="Tela com o seletor de setor, o botão Iniciar verificações, a barra de progresso e a lista das nove etapas da coleta.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s5-4">5.4 As nove etapas</h2>
+  <p>O script executa as verificações em sequência e atualiza o progresso ao final de cada bloco. A ordem foi definida para que as consultas mais demoradas ocorram antes das interações com o operador. O quadro 4 resume as etapas, os percentuais e os principais achados.</p>
+
+  <div class="quadro" id="qua-4">
+    <p class="quadro-titulo">Quadro 4 – Etapas da auditoria, progresso e achados</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:7%">Etapa</th><th style="width:9%">Progresso</th><th style="width:22%">Verificação</th><th>O que é coletado</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>5%</td><td>Domínio e canal seguro</td><td>Associação ao domínio, nome do domínio e resultado de <code>Test-ComputerSecureChannel</code>.</td></tr>
+          <tr><td>2</td><td>15%</td><td>Programas instalados</td><td>Entradas de desinstalação da máquina e dos perfis carregados; classificação de acesso remoto e torrent/P2P.</td></tr>
+          <tr><td>3</td><td>28%</td><td>Antivírus e GLPI</td><td>Presença do Bitdefender e do GLPI Agent/FusionInventory; estado do serviço do agente.</td></tr>
+          <tr><td>4</td><td>38%</td><td>Serviços automáticos</td><td>Serviços automáticos fora dos diretórios comuns ou com nomes associados a acesso remoto.</td></tr>
+          <tr><td>5</td><td>52%</td><td>Windows Update</td><td>Atualizações aplicáveis não instaladas, consultadas pela API COM do Windows Update.</td></tr>
+          <tr><td>6</td><td>64%</td><td>Configuração de rede</td><td>IPv4, gateway, DNS primário e secundário, DHCP por interface ativa.</td></tr>
+          <tr><td>7</td><td>75%</td><td>Administradores locais</td><td>Membros do grupo Administradores, com identificação da conta interna RID-500.</td></tr>
+          <tr><td>8</td><td>84%</td><td>Licenciamento Windows</td><td>Status de ativação, canal de licenciamento e chave parcial.</td></tr>
+          <tr><td>9</td><td>91%</td><td>Conta Administrador e senha</td><td>Estado da conta RID-500, ativação opcional e troca de senha com confirmação.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1.</p>
+  </div>
+
+  <p>Na etapa 1, o script considera aprovada a máquina associada ao domínio esperado e com canal seguro validado. Uma falha de canal seguro gera ATENÇÃO, pois pode indicar problema de conectividade, de conta de computador ou de relação de confiança. Na etapa 2, a leitura dos perfis exige cuidado: o script monta temporariamente o arquivo <code>NTUSER.DAT</code> de perfis não carregados para ler as entradas de desinstalação do usuário e, ao final, desmonta o registro. Essa técnica amplia a cobertura, mas depende de permissões e pode falhar em perfis bloqueados.</p>
+  <p>Na etapa 3, a ausência do Bitdefender gera REPROVADO, enquanto a ausência do GLPI Agent também gera REPROVADO. Na etapa 4, o script não classifica um serviço como malware apenas pelo nome: ele sinaliza serviços automáticos fora dos locais comuns ou com nomes associados a acesso remoto, com status ATENÇÃO, para revisão humana. Na etapa 5, a consulta ao Windows Update pode falhar em máquinas sem conectividade ou com o serviço desabilitado; nesse caso, o achado é ATENÇÃO com a mensagem de erro.</p>
+  <p>Na etapa 6, cada interface IPv4 ativa gera achados independentes. O endereço deve pertencer às faixas <code>10.0.4.0/23</code> ou <code>10.0.4.0/24</code> e <code>10.0.5.0/23</code> ou <code>10.0.5.0/24</code>; o gateway deve ser <code>10.0.5.253</code>; o DNS primário deve ser <code>10.0.5.14</code>; o secundário deve ser <code>8.8.8.8</code>. O DHCP é apenas informativo. Na etapa 7, a conta interna Administrador (RID-500) é tratada como referência; membros adicionais geram ATENÇÃO para validação de autorização. Na etapa 8, a licença é considerada aprovada quando o status indica ativação; a chave é registrada apenas parcialmente. Na etapa 9, a conta RID-500 é consultada e, se estiver desativada, o operador pode autorizar a ativação.</p>
+
+  <h2 id="s5-5">5.5 Acompanhamento do progresso</h2>
+  <p>O script grava o percentual e a descrição da etapa em um arquivo temporário. O processo principal lê esse arquivo a cada 700 milissegundos e envia o evento <code>audit-progress</code> ao renderer. A interface atualiza a barra, o percentual e o texto de status. Ao final, o evento <code>audit-finished</code> informa se o processo terminou com código zero. A figura 8 mostra a tela durante a execução.</p>
+
+  <figure id="fig-8">
+    <figcaption>Figura 8 – Auditoria em execução com progresso e etapa corrente</figcaption>
+    <img src="imagens/fig-06-auditoria-execucao.png" alt="Tela de auditoria com a barra em 64 por cento, o status EM EXECUÇÃO e a mensagem da etapa 6 de 9, referente à configuração de rede.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <p>O progresso é uma indicação, não uma garantia de tempo. A etapa 5 pode demorar mais que as demais em razão da consulta ao Windows Update; a etapa 2 pode ser mais lenta em máquinas com muitos perfis. Se a barra permanecer no mesmo percentual por vários minutos, verifique a janela do PowerShell: ela pode estar aguardando uma confirmação do operador.</p>
+
+  <h2 id="s5-6">5.6 Interações com o operador</h2>
+  <p>Ao final da etapa 9, o script verifica se a conta interna Administrador está ativa. Se estiver desativada, pergunta se o operador deseja ativá-la; a resposta “S” confirma, qualquer outra resposta mantém a conta como está. Em seguida, se a conta estiver ativa, pergunta se a senha deve ser alterada. A resposta “S” inicia a digitação segura; a senha deve ter pelo menos 14 caracteres e ser confirmada. Senhas diferentes ou com comprimento insuficiente geram falha na alteração, registrada como REPROVADO no achado correspondente.</p>
+  <p>A senha é lida com <code>Read-Host -AsSecureString</code>, convertida temporariamente em memória para validação e comparação, e liberada em seguida. O script não grava a senha em arquivo, não a envia à interface e não a inclui no relatório. O achado registra apenas “Senha da conta interna RID-500 alterada com sucesso. O segredo não foi registrado.” Essa decisão é central para a análise de privacidade do capítulo 15.</p>
+
+  <div class="nota">
+    <p><strong>Atenção.</strong> A ativação da conta Administrador e a troca de senha são ações que alteram o estado da máquina. Execute-as somente com autorização do responsável pela estação e conforme a política corporativa. Se a conta for ativada sem necessidade, o risco de uso indevido aumenta. A documentação descreve o comportamento do aplicativo; não recomenda a ativação indiscriminada.</p>
+  </div>
+
+  <h2 id="s5-7">5.7 Conclusão e artefatos</h2>
+  <p>Concluídas as etapas, o script gera os quatro arquivos no diretório <code>Relatorios\&lt;SETOR&gt;\&lt;COMPUTADOR&gt;_&lt;AAAA-MM-DD&gt;\</code> e copia o conjunto para <code>Área de Trabalho\Relatorios\&lt;SETOR&gt;\&lt;COMPUTADOR&gt;_&lt;AAAA-MM-DD&gt;\</code>. O nome de cada arquivo segue o padrão <code>Auditoria_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD_HHMMSS&gt;.&lt;extensão&gt;</code>. O capítulo 7 detalha o conteúdo de cada formato.</p>
+  <p>A cópia na Área de Trabalho facilita o acesso imediato pelo operador e serve como redundância local. Se a cópia falhar, os arquivos originais permanecem na raiz portátil. Se a gravação na raiz falhar, o script registra o erro e o aplicativo informa a conclusão com código diferente de zero. Em ambos os casos, verifique permissões e espaço livre antes de repetir.</p>
+
+  <h2 id="s5-8">5.8 Falhas, cancelamento e repetição</h2>
+  <p>As falhas mais comuns são: cancelamento do UAC, política de execução que bloqueia o PowerShell, ausência de permissão de gravação, falha de rede na consulta ao Windows Update e perfis de usuário inacessíveis. O script utiliza <code>$ErrorActionPreference = 'SilentlyContinue'</code> em grande parte das consultas para que uma verificação indisponível não interrompa as demais; o achado correspondente registra a limitação. Falhas críticas, como ausência de permissão administrativa, são registradas como ATENÇÃO ou REPROVADO.</p>
+  <p>Se a execução for interrompida, os arquivos parciais podem permanecer na pasta. Execute novamente a auditoria. O script cria um novo carimbo de tempo e não sobrescreve os arquivos anteriores; a pasta do dia é reutilizada. Relatórios incompletos devem ser identificados e removidos manualmente antes da consolidação, para que não distorçam os indicadores. O dashboard considera o relatório mais recente por computador, mas um JSON truncado pode ser ignorado ou gerar erro de leitura.</p>
+
+  <h2 id="s5-9">5.9 Boas práticas</h2>
+  <ul>
+    <li>Execute a auditoria com a máquina conectada à rede corporativa e à energia elétrica.</li>
+    <li>Confirme o setor antes de iniciar; a pasta de destino não é alterada depois.</li>
+    <li>Não feche a janela do PowerShell nem remova o pendrive durante a coleta.</li>
+    <li>Autorize a ativação da conta Administrador e a troca de senha somente quando previsto na política.</li>
+    <li>Valide o relatório HTML antes de enviar os dados para a rede.</li>
+    <li>Gere o dashboard após um lote de auditorias, não a cada máquina, para reduzir recomputações.</li>
+    <li>Sincronize os relatórios com a rede ao final do atendimento e confira o log gerado.</li>
+  </ul>
+</section>

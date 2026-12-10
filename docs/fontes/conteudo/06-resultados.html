@@ -1,0 +1,77 @@
+<section class="capitulo" id="cap-6">
+  <h1 id="cap-6-titulo">6 Resultados e critérios de status</h1>
+
+  <p>Cada verificação produz um achado com data e hora, computador, setor, usuário de execução, categoria, item, status e detalhes. O status não é uma opinião do aplicativo: resulta de regras objetivas implementadas no script. A interpretação correta exige conhecer essas regras, o contexto da máquina e as limitações das consultas. Este capítulo descreve a estrutura dos achados, os critérios de status, as categorias, o cálculo dos indicadores e as armadilhas de interpretação.</p>
+
+  <h2 id="s6-1">6.1 Estrutura de um achado</h2>
+  <p>Os campos de um achado são consistentes entre o CSV, o JSON e o relatório HTML. O campo <code>DataHora</code> registra o momento da coleta no formato <code>AAAA-MM-DD HH:MM:SS</code>. <code>Computador</code> e <code>Setor</code> identificam a estação e a área. <code>UsuarioExecucao</code> registra a identidade que executou o script, no formato <code>DOMINIO\usuario</code>. <code>Categoria</code> agrupa verificações afins; <code>Item</code> nomeia a verificação ou o objeto; <code>Status</code> recebe um dos quatro valores; <code>Detalhes</code> contém a evidência textual.</p>
+  <p>No relatório HTML, o campo <code>Prioridade</code> é derivado do status: REPROVADO corresponde a “Alta”, ATENÇÃO a “Revisar”, APROVADO a “Conforme” e INFORMATIVO a “Informativo”. Essa prioridade é uma conveniência de leitura; não altera o cálculo dos indicadores. O dashboard utiliza o status original.</p>
+
+  <h2 id="s6-2">6.2 Critérios de status</h2>
+  <p>Os quatro status têm significados distintos e não devem ser tratados como uma escala linear. O quadro 5 apresenta a definição, o efeito no cálculo e exemplos.</p>
+
+  <div class="quadro" id="qua-5">
+    <p class="quadro-titulo">Quadro 5 – Critérios de status e efeito nos indicadores</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:16%">Status</th><th style="width:34%">Significado</th><th style="width:18%">Entra no cálculo?</th><th>Exemplos</th></tr></thead>
+        <tbody>
+          <tr><td><strong>APROVADO</strong></td><td>A verificação atende à regra configurada.</td><td>Sim, no numerador e no denominador.</td><td>Bitdefender instalado; gateway correto; licença ativada.</td></tr>
+          <tr><td><strong>ATENÇÃO</strong></td><td>O resultado exige validação humana; não comprova falha isolada.</td><td>Sim, no denominador.</td><td>Canal seguro indisponível; membro adicional em Administradores; atualização pendente.</td></tr>
+          <tr><td><strong>REPROVADO</strong></td><td>Uma regra objetiva foi descumprida.</td><td>Sim, no numerador da reprovação e no denominador.</td><td>Bitdefender ausente; DNS primário divergente; torrent instalado.</td></tr>
+          <tr><td><strong>INFORMATIVO</strong></td><td>Registra contexto, sem juízo de conformidade.</td><td>Não.</td><td>Programas instalados; configuração DHCP; conta RID-500 como referência.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1 e consolidar.js.</p>
+  </div>
+
+  <p>A distinção entre ATENÇÃO e REPROVADO é deliberada. Uma atualização pendente, por exemplo, pode decorrer de janela de manutenção, de política corporativa ou de indisponibilidade temporária do serviço; por isso, gera ATENÇÃO. Já a ausência do antivírus corporativo ou um DNS primário diferente do obrigatório são desvios objetivos e geram REPROVADO. A ausência de um membro adicional no grupo Administradores não é registrada como aprovado explícito em todos os casos: o script registra a conta interna como INFORMATIVO e sinaliza membros adicionais como ATENÇÃO.</p>
+
+  <h2 id="s6-3">6.3 Categorias de verificação</h2>
+  <p>As categorias organizam os achados e facilitam a filtragem. O quadro 6 relaciona as categorias produzidas pela auditoria principal, com os itens típicos e o status esperado.</p>
+
+  <div class="quadro" id="qua-6">
+    <p class="quadro-titulo">Quadro 6 – Categorias de verificação da auditoria principal</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:24%">Categoria</th><th style="width:38%">Itens</th><th>Status predominante</th></tr></thead>
+        <tbody>
+          <tr><td>Execução</td><td>Permissão administrativa</td><td>APROVADO ou ATENÇÃO</td></tr>
+          <tr><td>Domínio</td><td>Associação ao domínio; canal seguro</td><td>APROVADO, ATENÇÃO ou REPROVADO</td></tr>
+          <tr><td>Software instalado</td><td>Cada programa identificado</td><td>INFORMATIVO</td></tr>
+          <tr><td>Acesso remoto</td><td>Programas conhecidos de acesso remoto</td><td>ATENÇÃO ou APROVADO</td></tr>
+          <tr><td>Torrent/P2P</td><td>Aplicativos de compartilhamento ponto a ponto</td><td>REPROVADO ou APROVADO</td></tr>
+          <tr><td>Antivírus</td><td>Bitdefender</td><td>APROVADO ou REPROVADO</td></tr>
+          <tr><td>Inventário</td><td>GLPI Agent/FusionInventory</td><td>APROVADO ou REPROVADO</td></tr>
+          <tr><td>Serviços</td><td>Serviços automáticos para revisão</td><td>ATENÇÃO ou APROVADO</td></tr>
+          <tr><td>Windows Update</td><td>Atualizações pendentes; consulta</td><td>APROVADO ou ATENÇÃO</td></tr>
+          <tr><td>Rede</td><td>IPv4; gateway; DNS; DHCP</td><td>APROVADO, ATENÇÃO, REPROVADO ou INFORMATIVO</td></tr>
+          <tr><td>Administradores locais</td><td>Conta RID-500; membros adicionais</td><td>INFORMATIVO ou ATENÇÃO</td></tr>
+          <tr><td>Licenciamento Windows</td><td>Status, canal e chave parcial</td><td>APROVADO ou REPROVADO</td></tr>
+          <tr><td>Administrador local</td><td>Estado e ativação da conta RID-500</td><td>APROVADO, ATENÇÃO ou INFORMATIVO</td></tr>
+          <tr><td>Senha administrador local</td><td>Alteração de senha</td><td>APROVADO, REPROVADO ou INFORMATIVO</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1.</p>
+  </div>
+
+  <h2 id="s6-4">6.4 Cálculo dos indicadores</h2>
+  <p>O dashboard e o consolidado utilizam o mesmo critério: considera-se somente a auditoria mais recente de cada computador. Seja <code>A</code> o número de achados APROVADO, <code>T</code> o número de ATENÇÃO e <code>R</code> o número de REPROVADO na última auditoria das máquinas selecionadas. O denominador das verificações avaliadas é <code>A + T + R</code>. Os itens INFORMATIVO são excluídos.</p>
+  <p>A taxa de reprovação é calculada por <code>R / (A + T + R)</code>. O índice de conformidade, por sua vez, é <code>A / (A + T + R)</code>. Os dois indicadores são complementares apenas quando não há itens em atenção; com <code>T &gt; 0</code>, a soma de ambos é menor que 100%, pois a atenção não é tratada como aprovação nem como reprovação. Essa é uma decisão de projeto: evita mascarar pendências de validação como conformidade.</p>
+  <p>No relatório individual, o resumo por status apresenta a contagem absoluta de cada valor. No dashboard, os cartões mostram máquinas auditadas, taxa de reprovação, verificações reprovadas e itens que exigem atenção. A tabela por setor repete o cálculo para cada área. O gráfico de barras usa o percentual de máquinas afetadas por item reprovado, o que permite comparar a incidência entre verificações com volumes diferentes.</p>
+
+  <h2 id="s6-5">6.5 Interpretação dos resultados</h2>
+  <p>Um resultado REPROVADO deve ser lido em conjunto com os demais achados. A ausência do Bitdefender, por exemplo, pode ser consequência de uma instalação corrompida, de uma migração incompleta ou de uma política de substituição por outro produto. O aplicativo não distingue essas causas; o detalhe do achado e a consulta à máquina são necessários. Da mesma forma, um DNS divergente pode ser configuração manual temporária, falha de DHCP ou política de rede específica.</p>
+  <p>Itens ATENÇÃO não devem ser ignorados, mas também não devem ser tratados como falhas automáticas. O membro adicional no grupo Administradores pode ser uma conta de suporte autorizada; o serviço automático sinalizado pode ser legítimo; a atualização pendente pode estar fora da janela de manutenção. A análise deve verificar a autorização e o contexto antes de classificar o item como risco confirmado.</p>
+  <p>Itens INFORMATIVO são úteis para inventário e correlação. A lista de programas instalados permite identificar softwares não homologados, versões desatualizadas e duplicidades. O DHCP informa se o endereço é dinâmico ou fixo. A conta RID-500 é referência para a análise de privilégios. Nenhum desses itens altera a taxa de reprovação, mas todos podem fundamentar recomendações.</p>
+
+  <h2 id="s6-6">6.6 Priorização de correções</h2>
+  <p>Recomenda-se priorizar os achados na seguinte ordem: primeiramente, REPROVADO em antivírus, licenciamento e configuração de rede, pois afetam proteção, conformidade e conectividade; em seguida, REPROVADO em torrent/P2P e domínio, pelo risco de segurança e de gestão; depois, ATENÇÃO em administradores locais, serviços e atualizações; por fim, ATENÇÃO em canal seguro e itens informativos. Essa ordem é uma sugestão de triagem, não uma regra do aplicativo.</p>
+  <p>Para cada correção, registre a ação executada, a data e o responsável. Reexecute a auditoria após a correção e compare os relatórios. O dashboard considera o relatório mais recente; portanto, a reexecução atualiza os indicadores da máquina. Se a correção não puder ser feita imediatamente, registre a justificativa e o prazo, preservando a rastreabilidade.</p>
+
+  <h2 id="s6-7">6.7 Limitações das verificações</h2>
+  <p>As verificações são baseadas em consultas locais e em regras fixas. Elas não detectam todos os riscos e podem produzir falsos positivos ou falsos negativos. Entre as limitações conhecidas: a lista de programas depende das entradas de desinstalação, que podem estar incompletas ou ausentes em instalações portáteis; a consulta ao Windows Update depende de conectividade e do serviço; a leitura de perfis pode falhar em contas bloqueadas; a configuração de rede considera as interfaces ativas no momento da coleta; o licenciamento pode não ser conclusivo em cenários de ativação por volume; e a análise de administradores locais não avalia a intenção ou a autorização das contas.</p>
+  <p>Além disso, o aplicativo não realiza análise de vulnerabilidades, não verifica a versão de cada software contra bases de CVE, não inspeciona o conteúdo de arquivos e não monitora comportamento em tempo real. Essas atividades exigem ferramentas especializadas. O Auditoria TI deve ser entendido como instrumento de verificação de configuração e de geração de evidências, não como solução completa de segurança.</p>
+</section>

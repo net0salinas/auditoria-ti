@@ -1,0 +1,122 @@
+<section class="capitulo" id="cap-14">
+  <h1 id="cap-14-titulo">14 Scripts e modelo de dados</h1>
+
+  <p>O comportamento do aplicativo depende de quatro scripts PowerShell e de dois módulos Node.js. Este capítulo descreve os parâmetros, as funções principais, as decisões de implementação e o esquema dos relatórios. O conhecimento desse conjunto é necessário para manter, testar e evoluir o aplicativo sem quebrar a compatibilidade dos dados.</p>
+
+  <h2 id="s14-1">14.1 Script principal de auditoria</h2>
+  <p>O arquivo <code>AUDITORIA.ps1</code> recebe dois parâmetros opcionais: <code>-SectorChoice</code>, com o código do setor, e <code>-OutputRoot</code>, com a raiz em que os relatórios serão gravados. Quando executado fora do aplicativo, sem parâmetros, o script pergunta o setor no console e usa <code>Documentos\FP-TI-HARDWARE</code> como raiz. Quando executado pelo aplicativo, recebe a raiz portátil e o setor validado.</p>
+  <pre><code>param(
+    [string]$SectorChoice = "",
+    [string]$OutputRoot = ""
+)</code></pre>
+  <p>O script define <code>$ErrorActionPreference = 'SilentlyContinue'</code> para que uma consulta indisponível não interrompa as demais. As funções auxiliares incluem <code>Add-Finding</code>, que adiciona um achado à lista; <code>Set-AuditProgress</code>, que grava o progresso no arquivo temporário; <code>Test-IsAdministrator</code>, que verifica a elevação; <code>Get-UninstallEntriesFromPath</code>, que lê as entradas de desinstalação de um caminho e perfil; e <code>Get-AllInstalledPrograms</code>, que combina as entradas da máquina e dos perfis carregados.</p>
+  <p>O fluxo principal cria a pasta do setor e a pasta do dia, define o carimbo de tempo, executa as nove etapas e gera os quatro arquivos. As etapas são sequenciais e cada uma adiciona achados independentes. A ordem permite que o progresso reflita o avanço real e que as interações com o operador ocorram ao final, quando as consultas automáticas já terminaram.</p>
+
+  <h2 id="s14-2">14.2 Geração dos relatórios</h2>
+  <p>O CSV é gerado com <code>Export-Csv -NoTypeInformation -Encoding UTF8</code>, a partir da lista de achados. O TXT é montado como um vetor de linhas, com cabeçalho, resumo por status e detalhes. O JSON é montado como um objeto ordenado e serializado com <code>ConvertTo-Json -Depth 8</code>. O HTML é produzido a partir de um template embutido no script, com marcadores substituídos pelos dados da execução.</p>
+  <p>O template HTML é autocontido e inclui os estilos, o cabeçalho, os cartões de resumo, a tabela de resultados e o código de filtragem. Os dados são serializados em JSON e embutidos no documento para evitar dependência de arquivos externos. A substituição usa marcadores como <code>__COMPUTER__</code>, <code>__USER__</code>, <code>__OS__</code>, <code>__ADMIN__</code>, <code>__GENERATED__</code> e <code>__DATA__</code>.</p>
+  <p>A cópia para a Área de Trabalho é feita após a gravação na raiz portátil. O script cria a pasta de destino e copia os quatro arquivos. Se a cópia falhar, os arquivos originais permanecem disponíveis. O nome da pasta de destino replica <code>Relatorios\&lt;SETOR&gt;\&lt;COMPUTADOR_DATA&gt;</code>.</p>
+
+  <h2 id="s14-3">14.3 Scripts administrativos</h2>
+  <p>O script <code>CONFIGURAR-BITLOCKER-USB.ps1</code> recebe <code>-ResultFile</code> e <code>-NoRestart</code>. Ele lê e grava o <code>Registry.pol</code> no formato binário do Windows, atualiza o <code>gpt.ini</code> e aplica oito políticas de BitLocker para unidades removíveis. A implementação inclui leitura tolerante a um formato legado defeituoso, gravação de arquivos protegidos e verificação do resultado. Ao final, reinicia a máquina, salvo quando <code>-NoRestart</code> é informado.</p>
+  <p>O script <code>REBAIXAR-ADMINS-LOCAIS.ps1</code> recebe <code>-ResultFile</code>, <code>-LaunchUser</code> e <code>-OutputRoot</code>. Ele usa Windows Forms para exibir uma grade de confirmação, preserva a conta RID-500, contas do Active Directory, grupos e o usuário que executou, e bloqueia a operação se a máquina ficaria sem administrador. O log é gravado em <code>_AcoesLocais</code>.</p>
+  <p>O script <code>REPARAR-RELACAO-CONFIANCA-DOMINIO.ps1</code> recebe os mesmos parâmetros e executa <code>Test-ComputerSecureChannel</code>, <code>Test-ComputerSecureChannel -Repair</code> e, se necessário, <code>Reset-ComputerMachinePassword</code> ou <code>Add-Computer</code>. Ele verifica o domínio e a conectividade antes de alterar, solicita credenciais quando necessário e pode reiniciar a máquina após o reingresso.</p>
+
+  <h2 id="s14-4">14.4 Módulo de consolidação</h2>
+  <p>O módulo <code>consolidar.js</code> exporta duas funções: <code>getDashboardData(root)</code> e <code>generateDashboard(root)</code>. A primeira percorre a pasta <code>Relatorios</code>, lê os JSON, normaliza os campos e devolve um objeto com <code>totalRelatorios</code>, <code>maquinas</code>, <code>achados</code>, <code>historico</code> e <code>erros</code>. A segunda faz o mesmo, mas gera o HTML do dashboard e grava <code>Dashboard.html</code> na raiz.</p>
+  <p>A normalização trata valores como “NAO INFORMADO”, “NONE” e “NULL” como vazios. O setor é obtido do documento, depois do primeiro resultado e, por fim, do nome da pasta. O computador é obtido do documento ou do primeiro resultado. Cada resultado recebe o setor e o computador normalizados. A lista de relatórios é ordenada por data e a máquina mais recente prevalece.</p>
+  <pre><code>const latest = new Map();
+for (const rel of reports) {
+  const chave = rel.computador.toUpperCase();
+  const atual = latest.get(chave);
+  if (!atual || String(rel.data) &gt;= String(atual.data)) {
+    latest.set(chave, rel);
+  }
+}</code></pre>
+  <p>O dashboard embute o conjunto de dados em uma tag <code>script</code> do tipo <code>application/json</code>, com escape de <code>&lt;</code>, <code>&gt;</code> e <code>&amp;</code> para evitar quebra do HTML. O código de renderização usa esse conjunto para calcular indicadores, desenhar barras e preencher tabelas. As exportações são geradas no navegador, a partir dos mesmos dados.</p>
+
+  <h2 id="s14-5">14.5 Módulo de sincronização</h2>
+  <p>O módulo <code>sincronizar.js</code> exporta <code>collectLocalReports</code>, <code>isInside</code>, <code>planSync</code> e <code>copyPending</code>. A coleta devolve as raízes usadas e a lista de arquivos com caminho relativo e origem. O planejamento separa existentes e pendentes, em lotes de vinte. A cópia usa <code>COPYFILE_EXCL</code> e interrompe após cinco falhas consecutivas.</p>
+  <pre><code>await fsp.copyFile(origem, destino, fs.constants.COPYFILE_EXCL);</code></pre>
+  <p>O módulo é independente do Electron para facilitar testes. Ele não solicita credenciais, não abre janelas e não grava logs; essas responsabilidades ficam no processo principal. A separação permite testar a coleta e a cópia com pastas temporárias, sem interface gráfica.</p>
+
+  <h2 id="s14-6">14.6 Esquema do relatório JSON</h2>
+  <p>O JSON é o contrato de dados do aplicativo. A versão atual do esquema é <code>1.0</code>. O quadro 13 descreve os campos. Campos desconhecidos devem ser preservados por consumidores que apenas leem os dados; campos ausentes devem ser tratados com valores padrão.</p>
+
+  <div class="quadro" id="qua-13">
+    <p class="quadro-titulo">Quadro 13 – Estrutura do relatório JSON (SchemaVersion 1.0)</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:24%">Campo</th><th style="width:16%">Tipo</th><th>Descrição</th></tr></thead>
+        <tbody>
+          <tr><td><code>SchemaVersion</code></td><td>string</td><td>Versão do esquema; atualmente <code>1.0</code>.</td></tr>
+          <tr><td><code>Relatorio</code></td><td>string</td><td>Título do relatório: “Auditoria de TI - Farma Ponte”.</td></tr>
+          <tr><td><code>DataHoraGeracao</code></td><td>string</td><td>Data e hora com deslocamento de fuso, no formato ISO 8601.</td></tr>
+          <tr><td><code>Computador</code></td><td>string</td><td>Nome da máquina (<code>COMPUTERNAME</code>).</td></tr>
+          <tr><td><code>Setor</code></td><td>string</td><td>Nome do setor escolhido.</td></tr>
+          <tr><td><code>UsuarioExecucao</code></td><td>string</td><td>Identidade que executou o script, no formato <code>DOMINIO\usuario</code>.</td></tr>
+          <tr><td><code>ExecucaoElevada</code></td><td>boolean</td><td>Verdadeiro quando o script foi executado como administrador.</td></tr>
+          <tr><td><code>Resumo.Total</code></td><td>número</td><td>Quantidade total de achados.</td></tr>
+          <tr><td><code>Resumo.PorStatus</code></td><td>objeto</td><td>Contagem por status: APROVADO, ATENCAO, REPROVADO e INFORMATIVO.</td></tr>
+          <tr><td><code>Resultados[]</code></td><td>array</td><td>Lista de achados.</td></tr>
+          <tr><td><code>Resultados[].DataHora</code></td><td>string</td><td>Data e hora do achado, no formato <code>AAAA-MM-DD HH:MM:SS</code>.</td></tr>
+          <tr><td><code>Resultados[].Computador</code></td><td>string</td><td>Nome da máquina.</td></tr>
+          <tr><td><code>Resultados[].Setor</code></td><td>string</td><td>Setor informado.</td></tr>
+          <tr><td><code>Resultados[].UsuarioExecucao</code></td><td>string</td><td>Identidade de execução.</td></tr>
+          <tr><td><code>Resultados[].Categoria</code></td><td>string</td><td>Categoria da verificação.</td></tr>
+          <tr><td><code>Resultados[].Item</code></td><td>string</td><td>Nome da verificação ou do objeto.</td></tr>
+          <tr><td><code>Resultados[].Status</code></td><td>string</td><td>APROVADO, ATENCAO, REPROVADO ou INFORMATIVO.</td></tr>
+          <tr><td><code>Resultados[].Detalhes</code></td><td>string</td><td>Evidência textual do achado.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1.</p>
+  </div>
+
+  <figure id="fig-20">
+    <figcaption>Figura 20 – Modelo de dados do relatório e sua relação com o dashboard</figcaption>
+    <img src="imagens/fig-20-modelo-dados.png" alt="Diagrama com o documento JSON, seus campos de identificação, o resumo por status, o vetor de resultados e o fluxo de consolidação até o dashboard.">
+    <p class="fonte">Fonte: elaborado pelo autor (2026).</p>
+  </figure>
+
+  <h2 id="s14-7">14.7 Exemplo de documento</h2>
+  <p>O exemplo abaixo é abreviado e usa dados fictícios. Ele preserva a estrutura real do arquivo gerado pelo aplicativo.</p>
+  <pre><code>{
+  "SchemaVersion": "1.0",
+  "Relatorio": "Auditoria de TI - Farma Ponte",
+  "DataHoraGeracao": "2026-12-08T09:12:00-03:00",
+  "Computador": "FP-TI-01",
+  "Setor": "TI",
+  "UsuarioExecucao": "EXEMPLO\\operador.demo",
+  "ExecucaoElevada": true,
+  "Resumo": {
+    "Total": 18,
+    "PorStatus": {
+      "APROVADO": 9,
+      "ATENCAO": 2,
+      "REPROVADO": 0,
+      "INFORMATIVO": 7
+    }
+  },
+  "Resultados": [
+    {
+      "DataHora": "2026-12-08 09:12:00",
+      "Computador": "FP-TI-01",
+      "Setor": "TI",
+      "UsuarioExecucao": "EXEMPLO\\operador.demo",
+      "Categoria": "Rede",
+      "Item": "Ethernet - DNS primario",
+      "Status": "APROVADO",
+      "Detalhes": "Encontrado: 10.0.5.14; Obrigatorio: 10.0.5.14."
+    }
+  ]
+}</code></pre>
+
+  <h2 id="s14-8">14.8 Compatibilidade e versionamento</h2>
+  <p>Mudanças compatíveis incluem a adição de campos opcionais e de novos valores de categoria. Mudanças incompatíveis incluem renomear campos existentes, alterar tipos e remover o vetor <code>Resultados</code>. Uma mudança incompatível deve elevar <code>SchemaVersion</code> e ser acompanhada de rotina de migração e de atualização dos consumidores.</p>
+  <p>O dashboard atual ignora arquivos sem <code>Resultados</code> e registra o erro. Ele não valida tipos de cada campo; valores inesperados podem aparecer como texto vazio ou “—”. Para integrações críticas, recomenda-se validar o JSON com um esquema formal e tratar os erros antes de consumir os dados. O capítulo 7 descreve os demais formatos e suas limitações.</p>
+
+  <h2 id="s14-9">14.9 Segurança dos scripts</h2>
+  <p>Os scripts são executados com <code>-ExecutionPolicy Bypass</code> e não possuem assinatura digital. Em ambientes com políticas restritivas, essa combinação pode ser bloqueada por controle de aplicação ou por política de execução. A ausência de assinatura também dificulta a verificação de integridade. Recomenda-se assinar os scripts, publicar o hash do pacote e manter um processo de atualização controlado.</p>
+  <p>Os scripts usam caminhos entre aspas e escape de argumentos para lidar com espaços e caracteres especiais. Ainda assim, a execução com privilégios elevados exige cautela: mantenha o pacote em local confiável, restrinja a escrita na pasta do aplicativo e verifique a origem antes de executar. As ações que alteram o sistema devem ser testadas em laboratório antes de uso em produção.</p>
+</section>

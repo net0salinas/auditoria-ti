@@ -1,0 +1,73 @@
+<section class="capitulo" id="cap-12">
+  <h1 id="cap-12-titulo">12 Sincronização e integração com a rede</h1>
+
+  <p>A sincronização envia os relatórios locais para um compartilhamento de rede. Diferentemente de uma cópia espelhada, ela apenas adiciona arquivos novos: nunca exclui, nunca substitui e nunca sobrescreve conteúdo existente. O operador escolhe a pasta de destino em uma janela nativa, confirma o resumo e acompanha o progresso. Este capítulo descreve os atalhos de rede, a coleta, o planejamento, a cópia, as falhas e o log.</p>
+
+  <h2 id="s12-1">12.1 Atalhos de rede</h2>
+  <p>O aplicativo oferece dois atalhos para pastas compartilhadas no servidor <code>\\10.0.5.17</code>. O atalho “Instaladores” abre <code>\\10.0.5.17\trab\USUARIOS\TI\7 - HARDWARE\Instaladores</code>. O atalho “Auditoria na rede” abre <code>\\10.0.5.17\trab\USUARIOS\TI\7 - HARDWARE\AUDITORIA</code>. Os atalhos usam a sessão de logon e as credenciais SMB já disponíveis para o usuário; nenhuma senha é solicitada pelo aplicativo.</p>
+  <p>Se a pasta não abrir, verifique a conexão com a rede, a disponibilidade do servidor e as permissões de acesso. A mensagem do aplicativo inclui o caminho e o detalhe do erro. Em redes com bloqueio de SMB ou com exigência de autenticação adicional, o atalho pode falhar mesmo que o usuário tenha permissão no compartilhamento; nesse caso, conecte-se manualmente pelo Explorador de Arquivos e tente novamente.</p>
+
+  <h2 id="s12-2">12.2 Coleta dos relatórios locais</h2>
+  <p>A sincronização coleta arquivos de duas origens: <code>&lt;raiz portátil&gt;\Relatorios</code> e <code>Área de Trabalho\Relatorios</code>. A coleta é recursiva e preserva o caminho relativo <code>&lt;SETOR&gt;\&lt;COMPUTADOR_DATA&gt;\arquivo</code>. Pastas iniciadas por sublinhado na raiz, como <code>_AcoesLocais</code>, são ignoradas, pois contêm logs operacionais e não fazem parte da árvore de auditoria. Arquivos soltos na raiz também são ignorados.</p>
+  <p>Arquivos <code>desktop.ini</code> e <code>thumbs.db</code> são descartados. Se o mesmo caminho relativo existir nas duas origens, a primeira prevalece — a raiz portátil tem prioridade sobre a Área de Trabalho. A deduplicação é feita pelo caminho relativo em minúsculas, evitando duplicidade por diferença de caixa. O resultado é uma lista de arquivos com caminho relativo e caminho de origem.</p>
+
+  <h2 id="s12-3">12.3 Planejamento e destino</h2>
+  <p>Após a coleta, o aplicativo abre uma janela nativa para seleção da pasta de destino, iniciando em <code>\\10.0.5.17\trab\USUARIOS\TI\7 - HARDWARE\AUDITORIA</code>. O destino não pode estar dentro das pastas locais de relatórios; essa verificação evita cópias recursivas e loops. O aplicativo também verifica se o destino é acessível e se é um diretório.</p>
+  <p>Em seguida, o módulo <code>sincronizar.js</code> verifica, arquivo por arquivo no destino, se o caminho relativo já existe. A verificação é feita em lotes de vinte para reduzir o tempo de resposta. Arquivos existentes são contados e ignorados; os que não existem entram na lista de pendentes, ordenada alfabeticamente. O aplicativo alerta quando o nome da pasta escolhida coincide com o nome de um setor, pois isso pode indicar que o operador selecionou a pasta errada.</p>
+
+  <figure id="fig-18">
+    <figcaption>Figura 18 – Fluxo de sincronização de relatórios com a rede</figcaption>
+    <img src="imagens/fig-17-sincronizacao.png" alt="Diagrama com as etapas de coleta, planejamento, seleção de destino, confirmação e cópia exclusiva, além das regras de estrutura, credenciais e tratamento de falhas.">
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de main.js e sincronizar.js.</p>
+  </figure>
+
+  <h2 id="s12-4">12.4 Confirmação</h2>
+  <p>Antes de copiar, o aplicativo apresenta um resumo com a quantidade de arquivos novos, o número de pastas, o total de arquivos que já existem no destino e o caminho completo. O texto reforça que nenhum arquivo será excluído ou substituído e que a estrutura <code>SETOR\COMPUTADOR_DATA\arquivos</code> será mantida. O operador pode confirmar ou cancelar. Se cancelar, nada é copiado e a mensagem registra o cancelamento.</p>
+  <p>A confirmação é uma salvaguarda contra envios acidentais para a pasta errada. Um destino incorreto pode criar uma árvore de setores dentro de outra pasta, dificultando a consolidação posterior. Se o resumo indicar um número inesperado de arquivos, cancele e verifique as origens antes de prosseguir.</p>
+
+  <h2 id="s12-5">12.5 Cópia exclusiva</h2>
+  <p>A cópia utiliza <code>fs.copyFile</code> com a constante <code>COPYFILE_EXCL</code>, que falha se o destino já existir. Essa escolha garante que nenhum arquivo seja sobrescrito, mesmo em caso de corrida entre duas sincronizações. As pastas necessárias são criadas com <code>mkdir</code> recursivo antes da cópia. O progresso é enviado à interface em duas fases: escaneamento e cópia.</p>
+  <p>Se um arquivo passar a existir entre o planejamento e a cópia, o erro <code>EEXIST</code> é tratado como “ignorado”, não como falha. Outros erros são registrados com código e mensagem. Após cinco falhas consecutivas, a operação é interrompida para evitar repetição inútil; os arquivos já copiados são mantidos e o restante pode ser enviado em nova execução. Falhas isoladas não interrompem o processo.</p>
+
+  <h2 id="s12-6">12.6 Falhas e mensagens</h2>
+  <p>As falhas mais comuns são ausência de conectividade, permissão insuficiente, caminho inexistente, disco cheio e bloqueio por antivírus. O aplicativo distingue erros de acesso e acrescenta uma orientação para verificar a conexão e a permissão de leitura e gravação. Se a pasta de destino estiver dentro da origem, a operação é recusada. Se nenhum relatório local for encontrado, a mensagem orienta a executar uma auditoria primeiro.</p>
+  <p>O resultado final informa quantos arquivos foram copiados, quantos já existiam e quantos falharam. Quando há falhas ou interrupção, a mensagem indica que a operação foi concluída com problemas e que os arquivos já copiados foram mantidos. O operador deve revisar o log e repetir a sincronização para enviar o restante.</p>
+
+  <h2 id="s12-7">12.7 Log da sincronização</h2>
+  <p>O log é gravado em <code>Relatorios\_AcoesLocais\Sincronizacao_&lt;AAAAMMDD_HHMMSS&gt;.txt</code>, com codificação UTF-8 e BOM. Ele contém data, computador, usuário, destino, origens, contadores e as listas de arquivos copiados e de falhas. O caminho do log é informado na mensagem final. Como a pasta <code>_AcoesLocais</code> é ignorada pela coleta, o log não é enviado para a rede.</p>
+  <p>O log é útil para comprovar o envio e para diagnosticar falhas. Em caso de interrupção, ele registra a marca “INTERROMPIDA”. Recomenda-se manter os logs por prazo suficiente para auditoria e removê-los após a retenção definida. Evite editar o arquivo manualmente; se precisar corrigir um envio, execute novamente a sincronização.</p>
+
+  <h2 id="s12-8">12.8 Regras e segurança</h2>
+  <div class="quadro" id="qua-11">
+    <p class="quadro-titulo">Quadro 11 – Regras da sincronização</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:26%">Regra</th><th>Comportamento</th></tr></thead>
+        <tbody>
+          <tr><td>Somente arquivos novos</td><td>Arquivos existentes são ignorados; nenhum é sobrescrito ou excluído.</td></tr>
+          <tr><td>Cópia exclusiva</td><td><code>COPYFILE_EXCL</code> garante exclusividade mesmo em concorrência.</td></tr>
+          <tr><td>Estrutura preservada</td><td><code>SETOR\COMPUTADOR_DATA\arquivo</code>, a partir do caminho relativo.</td></tr>
+          <tr><td>Origens</td><td>Raiz portátil e Área de Trabalho; a primeira prevalece em caso de duplicidade.</td></tr>
+          <tr><td>Ignorados</td><td><code>desktop.ini</code>, <code>thumbs.db</code>, pastas iniciadas por “_” e arquivos soltos na raiz.</td></tr>
+          <tr><td>Destino</td><td>Não pode estar dentro das origens; deve ser um diretório acessível.</td></tr>
+          <tr><td>Interrupção</td><td>Após cinco falhas consecutivas; o que já foi copiado é mantido.</td></tr>
+          <tr><td>Credenciais</td><td>Usa a identidade do processo; nenhuma senha é solicitada ou armazenada.</td></tr>
+          <tr><td>Log</td><td>Gravado em <code>_AcoesLocais</code> e não sincronizado.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de sincronizar.js e main.js.</p>
+  </div>
+
+  <p>A sincronização usa a identidade com que o aplicativo foi executado. Se o aplicativo estiver elevado, a cópia ocorre com o token administrativo; se não estiver, com o usuário comum. Isso pode afetar o acesso ao compartilhamento, pois o token elevado pode não ter as mesmas credenciais de rede do usuário. Se ocorrer erro de acesso, verifique a sessão SMB e as permissões do compartilhamento. O aplicativo não solicita credenciais adicionais.</p>
+
+  <h2 id="s12-9">12.9 Boas práticas</h2>
+  <ul>
+    <li>Execute a sincronização ao final do atendimento, após validar os relatórios.</li>
+    <li>Confirme o destino e o resumo antes de copiar; evite selecionar uma pasta de setor.</li>
+    <li>Não interrompa a cópia nem remova o pendrive durante o envio.</li>
+    <li>Revise o log e repita a operação se houver falhas.</li>
+    <li>Mantenha a pasta <code>_AcoesLocais</code> fora do compartilhamento de relatórios.</li>
+    <li>Defina uma política de retenção para os relatórios na rede e no dispositivo local.</li>
+  </ul>
+</section>

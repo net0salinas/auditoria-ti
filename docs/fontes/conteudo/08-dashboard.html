@@ -1,0 +1,48 @@
+<section class="capitulo" id="cap-8">
+  <h1 id="cap-8-titulo">8 Dashboard consolidado</h1>
+
+  <p>O dashboard consolidado é um arquivo HTML autocontido gerado a partir dos relatórios JSON. Ele transforma achados individuais em indicadores comparáveis e permite que gestores acompanhem a conformidade do parque sem abrir cada relatório. O arquivo é gravado na raiz portátil com o nome <code>Dashboard.html</code> e pode ser aberto em qualquer navegador atual. Este capítulo descreve a geração, os indicadores, os filtros, as exportações e as regras de consolidação.</p>
+
+  <h2 id="s8-1">8.1 Geração do dashboard</h2>
+  <p>A geração é acionada pelo cartão “Gerar dashboard consolidado” ou pelo botão equivalente. O módulo <code>consolidar.js</code> percorre recursivamente a pasta <code>Relatorios</code>, lê os arquivos <code>.json</code>, valida a presença do vetor <code>Resultados</code> e monta uma lista de relatórios. Em seguida, ordena os registros por data e seleciona, para cada computador, o mais recente. O resultado é serializado dentro do HTML, que contém o código de renderização e os estilos necessários.</p>
+  <p>O processo principal abre o arquivo gerado no navegador padrão e devolve uma mensagem com o número de relatórios, máquinas e reprovações considerados. Se nenhum relatório for encontrado, o dashboard é criado com indicadores zerados e uma mensagem de aviso. Se houver arquivos inválidos, eles são listados no rodapé como “Arquivos não processados”.</p>
+
+  <h2 id="s8-2">8.2 Indicadores principais</h2>
+  <p>Quatro cartões resumem o escopo selecionado. <strong>Máquinas auditadas</strong> informa quantos computadores têm pelo menos um relatório válido após o filtro. <strong>Taxa de reprovação</strong> apresenta <code>R / (A + T + R)</code>. <strong>Verificações reprovadas</strong> mostra a contagem absoluta de achados REPROVADO. <strong>Itens que exigem atenção</strong> mostra a contagem de achados ATENÇÃO. Os cartões são recalculados quando o setor é alterado.</p>
+  <p>A taxa é exibida com uma casa decimal e separador decimal brasileiro. Um parque sem reprovações apresenta 0%; um parque com muitas reprovações pode se aproximar de 100%, mas a taxa nunca é apresentada como “conformidade total” quando existem itens em atenção. A leitura correta considera os três status avaliados.</p>
+
+  <h2 id="s8-3">8.3 Gráficos de apoio</h2>
+  <p>O gráfico “Maiores percentuais de reprovação” lista até dez verificações, ordenadas pelo percentual de máquinas afetadas. Para cada item, a barra representa a proporção de máquinas do escopo com pelo menos um achado REPROVADO naquela verificação. O número entre parênteses indica a quantidade de máquinas. Essa métrica responde à pergunta “quantas máquinas falharam nesta verificação?”, e não “quantas ocorrências existem?”.</p>
+  <p>O gráfico “Resumo de conformidade” apresenta a distribuição das verificações avaliadas entre APROVADO, ATENÇÃO e REPROVADO. As barras usam as cores verde, âmbar e vermelha, respectivamente. A legenda repete os rótulos para reforçar a leitura. Quando não há dados, o gráfico exibe um estado vazio em vez de uma barra zerada, evitando interpretação equivocada.</p>
+
+  <figure id="fig-12">
+    <figcaption>Figura 12 – Dashboard consolidado com indicadores e gráficos</figcaption>
+    <img src="imagens/fig-15-dashboard-consolidado.png" alt="Dashboard executivo com cartões de máquinas auditadas, taxa de reprovação, verificações reprovadas e itens de atenção, além dos gráficos de reprovação e conformidade.">
+    <p class="fonte">Fonte: captura do dashboard gerado pelo aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s8-4">8.4 Resultado por setor</h2>
+  <p>A tabela “Resultado por setor” compara as áreas. Para cada setor, exibe o número de máquinas, a contagem de aprovados, atenção e reprovados e a taxa de reprovação. A tabela respeita o filtro de setor: quando uma área é selecionada, as demais são omitidas. A ordenação alfabética facilita a localização; a leitura gerencial deve considerar o tamanho da amostra, pois setores com poucas máquinas têm indicadores mais voláteis.</p>
+  <p>Um setor com uma única máquina e um achado reprovado pode apresentar taxa de 100%, enquanto um setor com vinte máquinas e cinco reprovações apresenta 25%. A comparação direta sem considerar o tamanho da amostra pode levar a conclusões precipitadas. Recomenda-se analisar a tabela em conjunto com os gráficos e com o histórico.</p>
+
+  <h2 id="s8-5">8.5 Reprovações encontradas</h2>
+  <p>A seção “Reprovações encontradas” lista os achados REPROVADO da última auditoria de cada máquina. As colunas são máquina, setor, categoria, verificação e detalhes. O campo de busca filtra por qualquer um desses campos. O contador ao lado do título informa o total de ocorrências no escopo. A lista é limitada a três mil linhas na renderização para preservar o desempenho; filtros adicionais devem ser aplicados antes da exportação.</p>
+
+  <figure id="fig-13">
+    <figcaption>Figura 13 – Seção de reprovações encontradas no dashboard</figcaption>
+    <img src="imagens/fig-16-dashboard-reprovacoes.png" alt="Tabela de reprovações com colunas de máquina, setor, categoria, verificação e detalhes, acompanhada de campo de busca e contador de ocorrências.">
+    <p class="fonte">Fonte: captura do dashboard gerado pelo aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s8-6">8.6 Filtros e busca</h2>
+  <p>O filtro por setor afeta os cartões, os gráficos, a tabela por setor e a lista de reprovações. O campo de busca afeta apenas a lista de reprovações e as exportações de reprovações. Essa distinção é importante: a busca textual não altera os indicadores, pois eles representam o escopo do setor. Para analisar um item específico, selecione o setor e digite o termo; a lista será reduzida, mas os cartões continuarão refletindo o setor.</p>
+  <p>Os filtros são aplicados no navegador, sem nova leitura dos arquivos. Para atualizar os dados, gere o dashboard novamente. O botão “Exportar PDF” aciona o diálogo de impressão do navegador; o resultado depende das opções escolhidas pelo usuário. Para envio a terceiros, prefira salvar em PDF com a opção de planos de fundo ativada.</p>
+
+  <h2 id="s8-7">8.7 Exportações</h2>
+  <p>O dashboard oferece quatro exportações. <strong>PDF</strong> abre o diálogo de impressão. <strong>CSV de reprovações</strong> baixa um arquivo com os achados REPROVADO do escopo e da busca atual. <strong>CSV completo</strong> baixa todos os resultados das máquinas selecionadas, incluindo aprovados e informativos. <strong>JSON</strong> baixa um objeto com o filtro aplicado, as máquinas, os achados, os resultados e o histórico. Todos os arquivos usam UTF-8 e nomes com o prefixo <code>FarmaPonte</code>.</p>
+  <p>O CSV de reprovações é útil para encaminhamento a chamados; o CSV completo, para análises de inventário e conformidade; o JSON, para integrações e arquivamento estruturado. Ao exportar, confira o setor selecionado e o termo de busca, pois ambos influenciam o conteúdo. O arquivo JSON inclui o campo <code>filtroSetor</code>, que registra o escopo utilizado.</p>
+
+  <h2 id="s8-8">8.8 Regras de consolidação e limitações</h2>
+  <p>A consolidação considera apenas a auditoria mais recente de cada computador, identificada pelo campo <code>Computador</code> e ordenada por <code>DataHoraGeracao</code>. Se dois relatórios tiverem a mesma data, o último lido prevalece. O setor é obtido do campo <code>Setor</code> do relatório; se ausente, o módulo tenta o primeiro setor dos resultados ou o nome da pasta. Essa tolerância evita a perda de relatórios antigos, mas pode produzir agrupamentos inesperados se o campo estiver incorreto.</p>
+  <p>O dashboard não substitui o relatório individual. Ele mostra a última fotografia do parque, não a evolução histórica completa. O vetor <code>historico</code> contém todos os relatórios lidos e é exportado no JSON, mas a interface não apresenta séries temporais. Para análise de tendência, utilize o JSON exportado ou construa uma visão específica. O capítulo 14 descreve o modelo de dados e as possibilidades de integração.</p>
+</section>

@@ -1,0 +1,60 @@
+================================================================================
+ AUDITORIA TI — DOCUMENTAÇÃO TÉCNICA E MANUAL DO USUÁRIO
+ Versão 1.11.0 · Farma Ponte · Tecnologia da Informação
+ Autor: Valdir Salinas · 2026
+================================================================================
+
+CONTEÚDO DESTA PASTA
+--------------------------------------------------------------------------------
+  Documentacao_Auditoria_TI_v1.11.0.pdf   Documento completo em PDF, formatado
+                                          segundo as normas ABNT (NBR 14724,
+                                          6022, 6023, 6024, 6027, 6028, 10520).
+  index.html                              Versão para leitura em tela, com
+                                          navegação lateral e sumário clicável.
+  impressao.html                          Versão paginada usada para gerar o PDF
+                                          (abrir para pré-visualizar a paginação).
+  imagens\                                Figuras usadas no documento (20 PNGs).
+  assets\                                 Folha de estilo (abnt.css), scripts
+                                          de navegação e o Paged.js vendido.
+  fontes\                                 Código-fonte da geração do documento:
+                                            conteudo\     fragmentos HTML (capítulos)
+                                            diagramas\    diagramas HTML
+                                            preview\      cópia da UI + dados demo
+                                            app-lib\      módulos extraídos do app
+                                            build.js      concatena e monta os HTML
+                                            capturar-telas.js  gera as capturas
+                                            gerar-pdf.js  gera o PDF (Paged.js+Edge)
+                                            gerar-dados-demo.js  dados ilustrativos
+
+COMO O DOCUMENTO FOI PRODUZIDO
+--------------------------------------------------------------------------------
+  1. Os capítulos são fragmentos HTML em  fontes\conteudo\.
+  2. build.js  concatena os fragmentos, gera o sumário, a lista de figuras e a
+     lista de quadros, e produz  index.html  e  impressao.html.
+  3. capturar-telas.js  usa o Microsoft Edge (headless) para capturar as telas
+     reais da interface, alimentada com dados fictícios, e os diagramas.
+  4. gerar-pdf.js  usa o Paged.js (vendido em assets\paged.polyfill.min.js) e o
+     Edge headless para paginar  impressao.html  e exportar o PDF.
+
+  Requisitos para re-gerar: Node.js e Microsoft Edge instalados. O build não
+  altera o aplicativo original.
+
+SOBRE OS DADOS DAS TELAS
+--------------------------------------------------------------------------------
+  Todas as capturas usam dados fictícios e anonimizados (nomes de máquina,
+  setores, usuários e endereços IP de exemplo). Nenhum dado real de equipamento
+  ou de pessoa é divulgado. Os relatórios de demonstração estão em fontes\demo.
+
+NOTAS DE CONFORMIDADE
+--------------------------------------------------------------------------------
+  · O documento apresenta análise de aderência à LGPD (Lei nº 13.709/2018) e a
+    controles selecionados da ISO/IEC 27001 e 27002. NÃO emite certificação,
+    laudo ou parecer jurídico.
+  · As referências a normas da ABNT descrevem critérios de formatação e não
+    constituem atestado de conformidade.
+  · A formatação segue: papel A4, margens 3 cm (superior/esquerda) e 2 cm
+    (inferior/direita), fonte Arial 12 pt, entrelinha 1,5, recuo de parágrafo
+    1,25 cm, legendas de figuras e quadros no padrão ABNT e numeração de páginas
+    no canto superior direito, a partir da parte textual.
+
+================================================================================

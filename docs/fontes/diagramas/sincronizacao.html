@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1400px; height: 780px; background: #f4f7fb; font-family: Arial, Helvetica, sans-serif; color: #172338; }
+  .canvas { padding: 34px 46px; height: 100%; }
+  .eyebrow { font-size: 12px; letter-spacing: 2px; font-weight: 700; color: #0755ad; text-transform: uppercase; }
+  h1 { font-size: 26px; margin: 4px 0 8px; }
+  .sub { font-size: 13px; color: #64748b; margin-bottom: 26px; }
+  .flow { display: grid; grid-template-columns: 1fr 46px 1fr 46px 1fr 46px 1fr; align-items: center; gap: 0; }
+  .col { display: grid; gap: 12px; }
+  .node { background: #fff; border: 1px solid #dbe4ef; border-left: 4px solid #2f6fd0; border-radius: 9px; padding: 13px 15px; box-shadow: 0 2px 5px rgba(20,43,73,.05); }
+  .node b { display: block; font-size: 13.5px; margin-bottom: 4px; }
+  .node small { font-size: 11.5px; color: #64748b; line-height: 1.4; }
+  .node.green { border-left-color: #16845b; }
+  .node.amber { border-left-color: #b7791f; }
+  .node.slate { border-left-color: #526174; }
+  .arrow { text-align: center; font-size: 26px; color: #8ba0ba; }
+  .note { margin-top: 22px; background: #fff; border: 1px solid #dbe4ef; border-radius: 10px; padding: 14px 18px; display: flex; gap: 26px; }
+  .note div { flex: 1; }
+  .note b { display: block; font-size: 13px; margin-bottom: 3px; }
+  .note small { font-size: 11.5px; color: #64748b; line-height: 1.45; }
+  .foot { margin-top: 18px; font-size: 11.5px; color: #64748b; }
+</style></head><body><div class="canvas">
+  <div class="eyebrow">Documentação técnica · Auditoria TI</div>
+  <h1>Fluxo de sincronização com a rede</h1>
+  <div class="sub">A operação apenas adiciona arquivos novos; nunca exclui nem substitui conteúdo existente.</div>
+  <div class="flow">
+    <div class="col">
+      <div class="node"><b>Origens locais</b><small>Relatorios da pasta portátil e da Área de Trabalho do usuário.</small></div>
+      <div class="node"><b>Coleta recursiva</b><small>Ignora pastas iniciadas por “_”, desktop.ini e thumbs.db; deduplica por caminho relativo.</small></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="col">
+      <div class="node"><b>Plano de cópia</b><small>Verifica arquivo por arquivo no destino, em lotes de 20.</small></div>
+      <div class="node green"><b>Já existe</b><small>Ignorado e contabilizado como existente.</small></div>
+      <div class="node amber"><b>Não existe</b><small>Entra na lista de pendentes.</small></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="col">
+      <div class="node"><b>Seleção do destino</b><small>Diálogo nativo aberto em \\10.0.5.17\...\AUDITORIA.</small></div>
+      <div class="node"><b>Confirmação</b><small>Resumo de arquivos, pastas, existentes e destino.</small></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="col">
+      <div class="node green"><b>Cópia exclusiva</b><small>fs.copyFile com COPYFILE_EXCL; pastas criadas conforme necessário.</small></div>
+      <div class="node amber"><b>Falhas</b><small>Interrompe após 5 falhas consecutivas; o que já foi copiado é mantido.</small></div>
+      <div class="node slate"><b>Log local</b><small>Relatorios\_AcoesLocais\Sincronizacao_AAAAMMDD_HHMMSS.txt</small></div>
+    </div>
+  </div>
+  <div class="note">
+    <div><b>Estrutura preservada</b><small>SETOR\COMPUTADOR_DATA\arquivo. O nome da pasta de destino não pode estar dentro das origens locais.</small></div>
+    <div><b>Credenciais</b><small>A cópia usa a identidade do processo; nenhuma senha é solicitada ou armazenada.</small></div>
+    <div><b>Destino compartilhado</b><small>Erros de acesso geram orientação sobre conexão e permissão de leitura/gravação.</small></div>
+  </div>
+  <div class="foot">Fonte: elaborado pelo autor (2026) a partir de main.js e sincronizar.js.</div>
+</div></body></html>

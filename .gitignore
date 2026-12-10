@@ -1,0 +1,30 @@
+# Dependências
+node_modules/
+
+# Build do Next.js e interface copiada para o Electron
+.next/
+out/
+electron/ui/
+
+# Empacotamento
+dist/
+release/
+
+# Configuração local: contém endereços internos da rede e o domínio.
+# Use os arquivos config.example.json / config.example.ps1 como modelo.
+electron/resources/config.json
+electron/resources/config.ps1
+electron-win7/resources/config.json
+electron-win7/resources/config.ps1
+
+# Relatórios gerados: dados reais de equipamentos e usuários.
+Relatorios/
+electron/Relatorios/
+electron-win7/Relatorios/
+docs/fontes/Relatorios/
+
+# Sistema
+Thumbs.db
+.DS_Store
+desktop.ini
+*.log

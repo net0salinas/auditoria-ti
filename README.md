@@ -1,0 +1,158 @@
+# Auditoria TI
+
+Aplicativo portátil de auditoria de computadores. A interface foi convertida para
+**Next.js + React** e continua executando as ações locais pelo **Electron**
+(PowerShell, pastas do Windows, relatórios e sincronização com a rede), sem perda
+de funcionalidades.
+
+- Versão: **1.11.0**
+- Plataforma: Windows 10/11 (a versão para Windows 7 está em `electron-win7/`)
+- Funciona a partir de um pendrive, sem instalação.
+
+## Como funciona
+
+O aplicativo tem duas camadas:
+
+| Camada | Pasta | O que faz |
+|---|---|---|
+| Interface | `src/` | Telas em Next.js/React (dashboard, auditoria, relatórios, ferramentas e Office). |
+| Aplicativo | `electron/` | Janela, canais IPC, acesso ao sistema de arquivos e execução dos scripts PowerShell. |
+
+A interface é exportada como arquivos estáticos (`out/`) e copiada para
+`electron/ui/`. O Electron a carrega por um protocolo interno (`app://`), mantendo
+a mesma origem para os arquivos e uma política de segurança de conteúdo restrita.
+
+Nenhuma ação privilegiada roda no navegador: tudo passa por `window.fpApp`
+(exposto pelo `preload.js`) e pelos canais IPC do processo principal.
+
+## Requisitos
+
+- Windows 10 ou 11
+- Node.js 20 ou superior
+- Windows PowerShell 5.1 (nativo do Windows)
+
+## Instalação
+
+```bash
+npm install
+```
+
+## Rodar em desenvolvimento
+
+```bash
+npm run dev
+```
+
+Abre apenas a interface em `http://localhost:3000`. Nesse modo os botões que
+dependem do Windows respondem com uma mensagem avisando que precisam do aplicativo.
+
+Para desenvolver com a interface e o Electron juntos:
+
+```bash
+npm run app:dev
+```
+
+## Rodar o aplicativo
+
+```bash
+npm run app
+```
+
+O comando compila a interface, copia para `electron/ui/` e abre o aplicativo.
+
+## Empacotar o executável portátil
+
+```bash
+npm run empacotar
+```
+
+O resultado fica em `dist/`. A pasta gerada é portátil: pode ser copiada para um
+pendrive. Os scripts PowerShell ficam em `resources/` e os relatórios em
+`Relatorios/`, ao lado do executável.
+
+## Configuração local (obrigatória para a rede da empresa)
+
+Os valores internos (pastas de rede, domínio, gateway, DNS e faixas de IP aceitas)
+ficam em arquivos locais que **não são enviados ao GitHub**:
+
+| Arquivo | Usado por | Modelo |
+|---|---|---|
+| `electron/resources/config.json` | `main.js`, `config.js` | `config.example.json` |
+| `electron/resources/config.ps1` | `AUDITORIA.ps1`, `REPARAR-RELACAO-CONFIANCA-DOMINIO.ps1` | `config.example.ps1` |
+| `electron-win7/resources/config.json` | versão Windows 7 | idem |
+| `electron-win7/resources/config.ps1` | versão Windows 7 | idem |
+
+Sem esses arquivos, o aplicativo usa os valores de exemplo (rede fictícia) e a
+auditoria vai reprovar a verificação de rede. Para configurar:
+
+```powershell
+Copy-Item electron/resources/config.example.json electron/resources/config.json
+Copy-Item electron/resources/config.example.ps1  electron/resources/config.ps1
+```
+
+Depois edite os dois arquivos com os valores reais. Eles devem ser copiados junto
+com o aplicativo ao gerar o pacote portátil.
+
+## Estrutura de pastas
+
+```
+auditoria-ti/
+├── src/                      Interface Next.js
+│   ├── app/                  layout, página principal e CSS da interface
+│   ├── components/           telas (dashboard, auditoria, relatórios, ferramentas, Office)
+│   └── lib/                  tipos da API do Electron, formatação e textos das ferramentas
+├── electron/                 Aplicativo (Windows 10/11)
+│   ├── main.js               Janela, IPC e execução de scripts
+│   ├── preload.js            Ponte segura entre a interface e o processo principal
+│   ├── config.js             Leitura da configuração local
+│   ├── consolidar.js         Consolida os relatórios e gera o dashboard
+│   ├── sincronizar.js        Sincronização dos relatórios com a rede
+│   ├── index.html            Interface original (usada só como reserva)
+│   ├── renderer.js           Lógica da interface original (reserva)
+│   ├── styles.css            Estilo original (base do estilo atual)
+│   └── resources/            Scripts PowerShell, ícones e configuração local
+├── electron-win7/            Versão para Windows 7 (PowerShell 2.0)
+├── docs/                     Documentação técnica
+│   ├── fontes/               Fontes dos capítulos, diagramas e dados de demonstração
+│   └── publicados/           HTML, PDF, imagens e estilos finais
+├── scripts/                  Utilitários de build, execução e teste
+└── public/                   Imagens usadas pela interface
+```
+
+A interface original permanece em `electron/index.html` e `electron/renderer.js`.
+Ela é usada automaticamente se `electron/ui/index.html` não existir, ou quando
+`FP_UI=legacy` é definido. Isso permite comparar o comportamento com a versão
+anterior sem depender do Git.
+
+## Testes
+
+O script `scripts/testar-ui.js` abre o aplicativo, percorre as telas, executa uma
+ferramenta de diagnóstico e salva capturas de tela e o log de console:
+
+```bash
+npx electron scripts/testar-ui.js
+```
+
+As capturas ficam em `%TEMP%\opencode\smoke`.
+
+## Observações de segurança
+
+- A janela usa `contextIsolation: true` e `nodeIntegration: false`.
+- A interface carrega apenas arquivos locais; nenhum script externo é permitido.
+- A política de conteúdo libera estilos e scripts em linha porque o Next.js injeta
+  o próprio conteúdo de hidratação nos arquivos exportados. Todo o conteúdo é
+  local, gerado no build.
+- Os scripts PowerShell são executados com `ExecutionPolicy Bypass` e pedem
+  elevação (UAC) quando necessário. A senha do administrador nunca é armazenada.
+- O aplicativo não grava no Registro do Windows nem instala serviços.
+
+## Dados pessoais
+
+Os relatórios de auditoria contêm nome do computador, setor e usuário de execução.
+A pasta `Relatorios/` não é versionada. Os dados de demonstração da documentação e
+os valores de rede foram substituídos por exemplos fictícios antes da publicação.
+
+## Licença
+
+Uso interno corporativo. Todos os direitos reservados ao autor. Este repositório
+não concede licença de uso, cópia ou redistribuição a terceiros.

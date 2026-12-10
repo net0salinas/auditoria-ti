@@ -1,0 +1,48 @@
+<section class="capitulo" id="cap-2">
+  <h1 id="cap-2-titulo">2 Visão geral do aplicativo</h1>
+
+  <p>O Auditoria TI é um aplicativo desktop para Windows que reúne verificações de configuração, geração de relatórios e consolidação de indicadores. Sua distribuição é portátil: o conteúdo pode ser copiado para um pendrive ou para uma pasta de rede e executado sem instalação, sem serviço em segundo plano e sem banco de dados. A interface é construída com tecnologias web embarcadas no Electron, enquanto as consultas ao sistema operacional são realizadas por scripts PowerShell e por módulos Node.js executados localmente.</p>
+
+  <h2 id="s2-1">2.1 Finalidade</h2>
+  <p>A finalidade do aplicativo é padronizar a verificação de estações de trabalho e produzir evidências comparáveis. Em uma única execução, o aplicativo coleta informações sobre associação ao domínio, programas instalados, antivírus, agente de inventário, serviços automáticos, atualizações, configuração de rede, administradores locais, licenciamento do Windows e estado da conta administradora interna. Os resultados são classificados em quatro status e exportados em HTML, CSV, TXT e JSON.</p>
+  <p>Além da auditoria principal, o aplicativo oferece um dashboard executivo alimentado pelos relatórios existentes, dezessete ferramentas de diagnóstico independentes, uma verificação local do Microsoft Office, atalhos para ações administrativas controladas e um rotina de sincronização que envia somente arquivos novos para um compartilhamento de rede.</p>
+
+  <h2 id="s2-2">2.2 Características principais</h2>
+  <ul>
+    <li><strong>Portabilidade:</strong> não requer instalação, serviço ou privilégio permanente; pode ser executado a partir de mídia removível.</li>
+    <li><strong>Padronização:</strong> roteiro fixo de nove etapas e regras objetivas de classificação.</li>
+    <li><strong>Rastreabilidade:</strong> cada execução gera arquivos datados, com nome do computador, setor e carimbo de tempo.</li>
+    <li><strong>Formatos abertos:</strong> HTML autocontido, CSV em UTF-8, TXT e JSON com esquema versionado.</li>
+    <li><strong>Consolidação:</strong> dashboard executivo com a auditoria mais recente de cada máquina e filtros por setor.</li>
+    <li><strong>Diagnóstico complementar:</strong> dezessete consultas somente leitura, sem gravação nos relatórios oficiais.</li>
+    <li><strong>Ações controladas:</strong> BitLocker, rebaixamento de administradores locais e reparo de relação de confiança, sempre com confirmação e registro.</li>
+    <li><strong>Privacidade por concepção:</strong> a senha da conta administradora local nunca é armazenada; o relatório registra apenas o resultado da operação.</li>
+  </ul>
+
+  <h2 id="s2-3">2.3 Arquitetura em camadas</h2>
+  <p>A arquitetura pode ser organizada em cinco camadas. A camada de apresentação compreende a estrutura HTML, a folha de estilos e o código do renderer. A ponte segura expõe ao renderer apenas funções autorizadas, por meio do <code>contextBridge</code>. O processo principal concentra a janela, os canais IPC, a execução de scripts e a abertura de pastas. A camada de automação é formada pelos scripts PowerShell executados com elevação. A camada de dados reúne os relatórios locais, o dashboard consolidado e o compartilhamento de rede. A figura 1 sintetiza essa organização.</p>
+
+  <figure id="fig-1">
+    <figcaption>Figura 1 – Arquitetura em camadas do aplicativo Auditoria TI</figcaption>
+    <img src="imagens/fig-01-arquitetura.png" alt="Diagrama com cinco camadas: apresentação, ponte segura, processo principal, automação Windows e dados e integrações, com os respectivos arquivos e responsabilidades.">
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir do código empacotado.</p>
+  </figure>
+
+  <p>A separação em camadas reduz o acoplamento e delimita responsabilidades. O renderer não acessa diretamente o sistema de arquivos nem executa comandos; solicita operações ao processo principal por meio de canais nomeados. O processo principal valida a origem, monta os argumentos, executa o script e devolve o resultado. Os scripts, por sua vez, não conhecem a interface: recebem parâmetros, gravam arquivos e informam progresso por um arquivo temporário. Essa divisão facilita a manutenção e permite testar módulos isoladamente.</p>
+
+  <h2 id="s2-4">2.4 Componentes do pacote</h2>
+  <p>O pacote distribuído contém o executável, a biblioteca de recursos do Electron, os scripts PowerShell e a pasta de relatórios. O código da interface e os módulos de apoio ficam empacotados em <code>app.asar</code>. Os scripts precisam permanecer fora do arquivo ASAR porque são executados pelo PowerShell como arquivos independentes. A separação entre código empacotado e recursos externos é intencional e está descrita no capítulo 13.</p>
+  <p>Os principais componentes são: <code>main.js</code>, responsável pela janela e pelos canais IPC; <code>preload.js</code>, que define a API <code>window.fpApp</code>; <code>renderer.js</code>, que implementa a lógica da interface; <code>consolidar.js</code>, que lê os JSON e gera o dashboard; <code>sincronizar.js</code>, que planeja e executa a cópia de relatórios; e os quatro scripts PowerShell, responsáveis pela auditoria, pela configuração do BitLocker, pelo rebaixamento de administradores locais e pelo reparo da relação de confiança com o domínio.</p>
+
+  <h2 id="s2-5">2.5 Modo portátil</h2>
+  <p>No modo portátil, a raiz de trabalho é a pasta que contém o executável. É nessa raiz que o aplicativo cria a pasta <code>Relatorios</code> e o arquivo <code>Dashboard.html</code>. Quando executado a partir de um pendrive, o aplicativo grava os relatórios na própria mídia; quando copiado para uma pasta de rede, grava na pasta correspondente. Esse comportamento permite que a equipe utilize o mesmo pacote em atendimentos externos, sem instalar software na máquina auditada.</p>
+  <p>A execução a partir de mídia removível exige alguns cuidados: a mídia deve ter espaço livre suficiente, o sistema de arquivos deve permitir a criação de pastas e arquivos, e o dispositivo deve ser removido com segurança após o uso. A gravação de relatórios em um pendrive compartilhado também deve observar as regras de proteção de dados descritas no capítulo 15.</p>
+
+  <h2 id="s2-6">2.6 Modelo de operação</h2>
+  <p>O fluxo operacional típico começa pela abertura do aplicativo na máquina a ser auditada. O operador seleciona o setor, inicia a auditoria e acompanha o progresso. O aplicativo solicita elevação por UAC e abre uma janela do PowerShell para as confirmações interativas. Ao final, os relatórios são gravados na raiz portátil e copiados para a Área de Trabalho do usuário. O operador pode, então, abrir o relatório individual, gerar o dashboard consolidado e sincronizar os arquivos com a rede.</p>
+  <p>O modelo é deliberadamente local: não há servidor de aplicação, banco de dados central ou comunicação com serviços externos durante a auditoria. A consolidação ocorre sobre os arquivos presentes na raiz portátil. A sincronização é uma etapa separada, acionada manualmente, que copia os relatórios para um compartilhamento SMB. Essa separação reduz a superfície de exposição e mantém o operador no controle do envio de dados.</p>
+
+  <h2 id="s2-7">2.7 O que o aplicativo não faz</h2>
+  <p>É igualmente importante delimitar o que o aplicativo não realiza. Ele não corrige automaticamente a maior parte dos desvios encontrados, não aplica políticas de grupo corporativas, não gerencia licenças no portal do fabricante, não substitui o antivírus corporativo, não realiza varredura de malware e não envia dados para a nuvem. As ações que alteram o sistema são limitadas a três fluxos específicos — configuração de políticas de BitLocker para unidades removíveis, rebaixamento de contas locais do grupo Administradores e reparo da relação de confiança com o domínio — e todas exigem confirmação explícita.</p>
+  <p>O aplicativo também não emite certificação. Os status APROVADO, ATENÇÃO, REPROVADO e INFORMATIVO refletem regras técnicas configuradas no script e devem ser interpretados por um profissional. Um item aprovado não garante, por si só, a segurança da máquina; um item reprovado não implica, necessariamente, comprometimento. A leitura correta dos resultados é tema do capítulo 6.</p>
+</section>

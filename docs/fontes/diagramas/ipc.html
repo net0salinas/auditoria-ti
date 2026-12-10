@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1400px; height: 760px; background: #f4f7fb; font-family: Arial, Helvetica, sans-serif; color: #172338; }
+  .canvas { padding: 34px 46px; height: 100%; }
+  .eyebrow { font-size: 12px; letter-spacing: 2px; font-weight: 700; color: #0755ad; text-transform: uppercase; }
+  h1 { font-size: 26px; margin: 4px 0 8px; }
+  .sub { font-size: 13px; color: #64748b; margin-bottom: 22px; }
+  .seq { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; position: relative; }
+  .col { background: #fff; border: 1px solid #dbe4ef; border-radius: 10px; padding: 12px 16px; min-height: 420px; }
+  .col + .col { margin-left: 26px; }
+  .col h2 { font-size: 14px; margin: 0 0 4px; color: #142b49; }
+  .col .role { font-size: 11.5px; color: #64748b; margin-bottom: 12px; }
+  .lifeline { border-top: 2px dashed #b9c8dc; margin-bottom: 14px; }
+  .call { background: #eef4fd; border: 1px solid #cfe0f7; border-left: 3px solid #0755ad; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; line-height: 1.45; }
+  .call b { display: block; font-family: Consolas, monospace; font-size: 11.5px; color: #1f4f9c; }
+  .resp { background: #eefaf4; border: 1px solid #cdeeda; border-left: 3px solid #16845b; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; line-height: 1.45; }
+  .resp b { display: block; font-family: Consolas, monospace; font-size: 11.5px; color: #126b49; }
+  .evt { background: #fff7e6; border: 1px solid #f2e0b3; border-left: 3px solid #c9920a; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; line-height: 1.45; }
+  .evt b { display: block; font-family: Consolas, monospace; font-size: 11.5px; color: #8b5a05; }
+  .arrow { display: block; font-size: 18px; color: #8ba3c0; text-align: center; margin: 2px 0; }
+  .foot { margin-top: 18px; font-size: 11.5px; color: #64748b; display: flex; justify-content: space-between; }
+</style></head><body><div class="canvas">
+  <div class="eyebrow">Documentação técnica · Auditoria TI</div>
+  <h1>Fluxo de comunicação IPC</h1>
+  <div class="sub">contextIsolation ativo e nodeIntegration desabilitado: a interface só alcança o sistema pela API restrita do preload.</div>
+  <div class="seq">
+    <div class="col">
+      <h2>Renderer</h2>
+      <div class="role">index.html · renderer.js · Chromium</div>
+      <div class="lifeline"></div>
+      <div class="call"><b>window.fpApp.auditar(setor)</b>chama o método exposto pelo preload.</div>
+      <div class="evt"><b>onProgress / onFinished</b>atualiza barra, percentual e estado.</div>
+    </div>
+    <div class="col">
+      <h2>Preload</h2>
+      <div class="role">preload.js · contexto isolado</div>
+      <div class="lifeline"></div>
+      <div class="call"><b>ipcRenderer.invoke('start-audit', setor)</b>traduz a chamada em canal nomeado e parâmetros.</div>
+      <div class="evt"><b>ipcRenderer.on('audit-progress')</b>repassa eventos ao renderer.</div>
+    </div>
+    <div class="col">
+      <h2>Main</h2>
+      <div class="role">main.js · processo principal · Node.js</div>
+      <div class="lifeline"></div>
+      <div class="call"><b>ipcMain.handle('start-audit')</b>valida o setor e inicia o PowerShell elevado.</div>
+      <div class="resp"><b>webContents.send(...)</b>devolve resultado ou evento de progresso.</div>
+    </div>
+  </div>
+  <div class="foot"><span>Fonte: elaborado pelo autor (2026) a partir de preload.js e main.js.</span><span>16 canais invoke + 3 eventos unidirecionais.</span></div>
+</div></body></html>

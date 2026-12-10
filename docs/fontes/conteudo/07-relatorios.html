@@ -1,0 +1,70 @@
+<section class="capitulo" id="cap-7">
+  <h1 id="cap-7-titulo">7 Relatórios</h1>
+
+  <p>Cada execução da auditoria produz quatro arquivos complementares. O HTML é destinado à leitura e à impressão; o CSV, à análise em planilha; o TXT, ao resumo rápido e à colagem em chamados; o JSON, à consolidação automática e à integração com outras ferramentas. Os quatro arquivos contêm os mesmos achados, mas com estruturas adequadas a usos diferentes. Este capítulo descreve a organização, o conteúdo e a leitura de cada formato.</p>
+
+  <h2 id="s7-1">7.1 Organização e nomenclatura</h2>
+  <p>Os relatórios são gravados em <code>Relatorios\&lt;SETOR&gt;\&lt;COMPUTADOR&gt;_&lt;AAAA-MM-DD&gt;\</code>, ao lado do executável, e copiados para o mesmo caminho relativo na Área de Trabalho do usuário. O nome de cada arquivo segue o padrão <code>Auditoria_&lt;COMPUTADOR&gt;_&lt;AAAAMMDD_HHMMSS&gt;.&lt;extensão&gt;</code>. O carimbo de tempo permite múltiplas execuções no mesmo dia sem sobrescrita.</p>
+  <p>A pasta do dia é reutilizada em execuções posteriores. Relatórios antigos permanecem no local até que sejam removidos por política de retenção. A consolidação percorre recursivamente a pasta <code>Relatorios</code>, lê todos os arquivos <code>.json</code> válidos e escolhe, para cada computador, o registro com a data mais recente. Arquivos inválidos ou sem o vetor <code>Resultados</code> são ignorados e registrados como erro no dashboard.</p>
+
+  <h2 id="s7-2">7.2 Central de relatórios</h2>
+  <p>A tela “Relatórios e dados” concentra as ações de acesso. O cartão “Gerar dashboard consolidado” lê os JSON e grava o <code>Dashboard.html</code> na raiz portátil. O cartão “Relatórios das auditorias” abre a pasta <code>Relatorios</code>. O cartão “Pasta do aplicativo / pendrive” abre a raiz portátil. O cartão “Área de Trabalho” abre a pasta do usuário. Quando a pasta de relatórios não existe, o aplicativo oferece a seleção manual de um diretório.</p>
+
+  <figure id="fig-9">
+    <figcaption>Figura 9 – Central de relatórios e dados</figcaption>
+    <img src="imagens/fig-07-relatorios.png" alt="Tela com quatro cartões: gerar dashboard consolidado, abrir relatórios das auditorias, abrir a pasta do aplicativo e abrir a Área de Trabalho.">
+    <p class="fonte">Fonte: captura da interface do aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s7-3">7.3 Relatório HTML</h2>
+  <p>O relatório HTML é autocontido: os estilos e os dados são embutidos no próprio arquivo, sem dependência de internet. Ele pode ser aberto em qualquer navegador atual e impresso em PDF pelo diálogo do navegador. O cabeçalho identifica o computador, o setor, o usuário de execução, a data e hora, o sistema operacional e a informação de execução elevada. Em seguida, são apresentados cartões com o total de achados e a contagem por status.</p>
+  <p>A tabela de resultados traz data e hora, setor, categoria, item, status, prioridade e detalhes. Os filtros permitem restringir por status, categoria e texto. A ordenação pode ser alterada para priorizar reprovações ou itens recentes. O layout é responsivo e foi projetado para leitura em tela e impressão em folha A4.</p>
+
+  <figure id="fig-10">
+    <figcaption>Figura 10 – Relatório individual de auditoria em HTML</figcaption>
+    <img src="imagens/fig-13-relatorio.png" alt="Relatório HTML com cabeçalho de identificação da máquina, cartões de resumo por status e tabela de resultados da auditoria.">
+    <p class="fonte">Fonte: captura do relatório gerado pelo aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s7-4">7.4 Filtros e leitura do HTML</h2>
+  <p>O filtro por status é o mais utilizado na triagem. Ao selecionar REPROVADO, a tabela exibe apenas os desvios objetivos; ao selecionar ATENÇÃO, os pontos que exigem validação. O filtro por categoria agrupa verificações afins, como Rede ou Administradores locais. O campo de busca localiza texto no item, nos detalhes ou na categoria. Os filtros são combináveis e atualizam a contagem exibida.</p>
+  <p>Para impressão, recomenda-se usar a orientação retrato, margens padrão e escala de 100%. O navegador pode omitir as cores de fundo se a opção “imprimir planos de fundo” não estiver marcada; nesse caso, os status permanecem legíveis pelo texto. Para envio por e-mail, prefira o PDF gerado pelo navegador ou o arquivo HTML compactado; evite imprimir e digitalizar, pois a digitalização degrada a legibilidade e não preserva o texto pesquisável.</p>
+
+  <figure id="fig-11">
+    <figcaption>Figura 11 – Relatório HTML com filtro de status aplicado</figcaption>
+    <img src="imagens/fig-14-relatorio-filtros.png" alt="Relatório HTML com o filtro REPROVADO selecionado, exibindo somente os achados reprovados e a contagem correspondente.">
+    <p class="fonte">Fonte: captura do relatório gerado pelo aplicativo com dados fictícios (2026).</p>
+  </figure>
+
+  <h2 id="s7-5">7.5 Arquivo CSV</h2>
+  <p>O CSV é gravado em UTF-8, com separador ponto e vírgula, adequado à configuração regional brasileira do Microsoft Excel. Cada linha corresponde a um achado, com as colunas <code>DataHora</code>, <code>Computador</code>, <code>Setor</code>, <code>UsuarioExecucao</code>, <code>Categoria</code>, <code>Item</code>, <code>Status</code> e <code>Detalhes</code>. O arquivo pode ser aberto diretamente no Excel, no LibreOffice Calc ou importado em ferramentas de análise.</p>
+  <p>Como o separador é ponto e vírgula, evite reabrir o arquivo com configuração regional diferente sem ajustar o delimitador. Campos que contenham ponto e vírgula são tratados pelo aplicativo na geração; ao editar manualmente, preserve o escape. O CSV não inclui a coluna <code>Prioridade</code>, presente apenas no HTML; a prioridade pode ser derivada do status por fórmula.</p>
+
+  <h2 id="s7-6">7.6 Arquivo TXT</h2>
+  <p>O TXT apresenta um resumo em texto simples, com identificação da máquina, setor, usuário, data e hora, informação de execução elevada, contagem por status e a lista de achados. É útil para colar em chamados, registros de atendimento e comunicações rápidas. Por ser texto puro, não preserva cores nem tabelas, mas mantém a informação essencial e é facilmente difundido.</p>
+  <p>O resumo por status é particularmente útil para a abertura de chamados: em poucas linhas, o técnico informa quantos itens foram aprovados, quantos exigem atenção e quantos foram reprovados. Os detalhes permitem que o atendente compreenda o achado sem abrir o HTML.</p>
+
+  <h2 id="s7-7">7.7 Arquivo JSON</h2>
+  <p>O JSON é o formato estruturado usado pela consolidação. Ele contém <code>SchemaVersion</code>, <code>Relatorio</code>, <code>DataHoraGeracao</code>, <code>Computador</code>, <code>Setor</code>, <code>UsuarioExecucao</code>, <code>ExecucaoElevada</code>, <code>Resumo</code> e <code>Resultados</code>. O campo <code>Resumo</code> traz o total e a contagem por status; <code>Resultados</code> é um vetor de objetos com os campos do achado. O capítulo 14 apresenta o esquema completo e um exemplo.</p>
+  <p>O JSON é gravado em UTF-8 e pode ser lido por qualquer linguagem. A consolidação remove o caractere de marca de ordem de bytes (BOM) ao ler o arquivo e ignora registros sem <code>Resultados</code>. Para integrações, recomenda-se validar o campo <code>SchemaVersion</code> antes de consumir os dados e tratar a ausência de campos opcionais com valores padrão.</p>
+
+  <h2 id="s7-8">7.8 Formatos e finalidades</h2>
+  <div class="quadro" id="qua-7">
+    <p class="quadro-titulo">Quadro 7 – Formatos de relatório e finalidades</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:12%">Formato</th><th style="width:30%">Conteúdo</th><th style="width:28%">Uso recomendado</th><th>Limitação</th></tr></thead>
+        <tbody>
+          <tr><td>HTML</td><td>Relatório visual completo, com filtros e resumo.</td><td>Leitura, impressão e envio em PDF.</td><td>Requer navegador; não é adequado a consolidação automática.</td></tr>
+          <tr><td>CSV</td><td>Uma linha por achado, separador ponto e vírgula, UTF-8.</td><td>Planilhas, tabelas dinâmicas e análises ad hoc.</td><td>Não preserva hierarquia nem formatação.</td></tr>
+          <tr><td>TXT</td><td>Resumo e detalhes em texto simples.</td><td>Chamados, registros e comunicação rápida.</td><td>Sem estrutura para processamento automático.</td></tr>
+          <tr><td>JSON</td><td>Achados estruturados e metadados.</td><td>Dashboard, integrações e auditoria de dados.</td><td>Requer validação de esquema e tratamento de erros.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de AUDITORIA.ps1 e consolidar.js.</p>
+  </div>
+
+  <h2 id="s7-9">7.9 Retenção e compartilhamento</h2>
+  <p>Os relatórios contêm informações internas e devem ser compartilhados apenas com pessoas autorizadas. Recomenda-se definir prazo de retenção, revisar periodicamente as pastas e remover relatórios de máquinas desativadas. A cópia na Área de Trabalho é conveniente, mas aumenta a exposição; em máquinas compartilhadas, avalie removê-la após a sincronização. O capítulo 15 detalha os controles de privacidade e retenção.</p>
+</section>

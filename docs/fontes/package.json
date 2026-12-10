@@ -1,0 +1,1 @@
+{"name":"documentacao-auditoria-ti","version":"1.0.0","private":true,"description":"Scripts de captura e geracao do PDF da documentacao","dependencies":{"puppeteer-core":"^23.11.1"}}

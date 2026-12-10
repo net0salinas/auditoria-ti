@@ -1,0 +1,77 @@
+<section class="capitulo" id="cap-13">
+  <h1 id="cap-13-titulo">13 Arquitetura e segurança técnica</h1>
+
+  <p>Esta seção aprofunda a implementação do aplicativo. O objetivo é permitir que desenvolvedores, auditores técnicos e equipes de suporte compreendam como a interface se comunica com o sistema operacional, quais são os limites de segurança e onde estão os pontos de extensão. O aplicativo utiliza Electron, Node.js e Windows PowerShell, com empacotamento ASAR e execução portátil.</p>
+
+  <h2 id="s13-1">13.1 Processos do Electron</h2>
+  <p>O Electron separa a aplicação em dois processos principais. O <strong>processo principal</strong> executa <code>main.js</code>, cria a janela, registra os canais IPC, acessa o sistema de arquivos e inicia processos filhos. O <strong>processo de renderização</strong> executa a interface no Chromium, com <code>index.html</code>, <code>styles.css</code> e <code>renderer.js</code>. Entre os dois existe o <strong>preload</strong>, executado em um contexto isolado, que expõe uma API restrita ao renderer.</p>
+  <p>A janela é criada com <code>contextIsolation: true</code> e <code>nodeIntegration: false</code>. Isso significa que o código da interface não tem acesso direto a <code>require</code>, ao sistema de arquivos ou a APIs do Node.js. Toda operação privilegiada passa pelo processo principal, por meio de canais nomeados. O menu do sistema é ocultado e a janela tem tamanho inicial e mínimo definidos.</p>
+
+  <h2 id="s13-2">13.2 Controles de segurança</h2>
+  <p>O aplicativo adota quatro controles principais. O primeiro é o <strong>isolamento de contexto</strong>, que impede o compartilhamento do contexto JavaScript entre a página e o preload. O segundo é a <strong>desativação da integração com Node.js</strong>, que reduz a superfície de ataque no renderer. O terceiro é a <strong>política de segurança de conteúdo</strong> (CSP), declarada no HTML: <code>default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'</code>. O quarto é a <strong>validação de parâmetros</strong> no processo principal, que restringe o setor a valores conhecidos e as ferramentas a uma lista fixa.</p>
+  <p>A CSP impede o carregamento de scripts e estilos de origens externas e bloqueia a execução de scripts inline. Essa restrição é adequada para um aplicativo offline, mas tem uma consequência técnica: a criação de elementos com atributos <code>style</code> embutidos via HTML dinâmico pode ser bloqueada pelo navegador. As barras do dashboard e algumas cores de legenda são geradas dessa forma; em determinadas versões, o navegador pode exibir a barra sem a largura proporcional ou a legenda sem cor. A interface principal e os textos não são afetados. Recomenda-se, em versões futuras, substituir a atribuição de estilos inline por classes CSS ou variáveis customizadas, preservando a CSP restritiva.</p>
+
+  <div class="nota">
+    <p><strong>Nota sobre as capturas.</strong> Para que as figuras desta documentação representassem fielmente o layout projetado do dashboard, a cópia de demonstração da interface foi executada com uma política de estilos que permite atributos inline. O aplicativo distribuído mantém a CSP restritiva descrita acima. Essa diferença não altera os dados, os cálculos ou os relatórios; afeta apenas a representação visual de barras e cores no dashboard em tela.</p>
+  </div>
+
+  <h2 id="s13-3">13.3 A ponte de pré-carregamento</h2>
+  <p>O arquivo <code>preload.js</code> usa <code>contextBridge.exposeInMainWorld('fpApp', {...})</code> para expor métodos assíncronos. Cada método chama <code>ipcRenderer.invoke</code> com um canal e parâmetros específicos. O renderer não consegue registrar canais arbitrários nem acessar <code>ipcRenderer</code> diretamente. Também são expostos três ouvintes de eventos: <code>onSyncProgress</code>, <code>onProgress</code> e <code>onFinished</code>, usados para atualizar a interface durante operações longas.</p>
+  <p>A API é intencionalmente pequena. Ela cobre a auditoria, a abertura de pastas, o dashboard, o Office, as ferramentas, as ações administrativas, a rede e a sincronização. Novas funcionalidades exigem a inclusão de um novo método no preload e de um novo manipulador no processo principal, o que mantém o contrato explícito e auditável.</p>
+
+  <h2 id="s13-4">13.4 Canais de comunicação</h2>
+  <p>O processo principal registra dezesseis manipuladores <code>ipcMain.handle</code>. O quadro 12 descreve cada canal, o parâmetro e o efeito. Além dos canais de requisição, o processo principal envia três eventos unidirecionais ao renderer: <code>audit-progress</code>, <code>audit-finished</code> e <code>sync-progress</code>.</p>
+
+  <div class="quadro" id="qua-12">
+    <p class="quadro-titulo">Quadro 12 – Canais IPC do aplicativo</p>
+    <div class="table-wrap">
+      <table class="compacta">
+        <thead><tr><th style="width:27%">Canal</th><th style="width:22%">Parâmetro</th><th>Efeito</th></tr></thead>
+        <tbody>
+          <tr><td><code>start-audit</code></td><td>Setor (0 a 11)</td><td>Valida o setor, inicia o PowerShell elevado e acompanha a execução.</td></tr>
+          <tr><td><code>open-reports</code></td><td><code>desktop</code>, <code>portable</code> ou vazio</td><td>Abre a pasta de relatórios correspondente; permite seleção manual se não existir.</td></tr>
+          <tr><td><code>open-desktop</code></td><td>—</td><td>Abre a Área de Trabalho do usuário.</td></tr>
+          <tr><td><code>generate-dashboard</code></td><td>—</td><td>Gera o <code>Dashboard.html</code>, abre o arquivo e devolve estatísticas.</td></tr>
+          <tr><td><code>get-dashboard-data</code></td><td>—</td><td>Lê os JSON e devolve o conjunto consolidado para a interface.</td></tr>
+          <tr><td><code>check-office</code></td><td>—</td><td>Executa a consulta somente leitura do Microsoft Office.</td></tr>
+          <tr><td><code>run-tool-check</code></td><td>Chave da ferramenta</td><td>Valida a chave e executa a consulta de diagnóstico correspondente.</td></tr>
+          <tr><td><code>open-portable-folder</code></td><td>—</td><td>Abre a raiz portátil do aplicativo.</td></tr>
+          <tr><td><code>open-bitlocker</code></td><td>—</td><td>Abre o painel nativo de gerenciamento do BitLocker.</td></tr>
+          <tr><td><code>open-gpedit</code></td><td>—</td><td>Executa a configuração das oito políticas de BitLocker para USB e reinicia.</td></tr>
+          <tr><td><code>demote-local-admins</code></td><td>—</td><td>Executa o rebaixamento de contas locais do grupo Administradores.</td></tr>
+          <tr><td><code>open-other-users</code></td><td>—</td><td>Abre Configurações &gt; Contas &gt; Outros usuários.</td></tr>
+          <tr><td><code>open-network-folder</code></td><td><code>glpi-bitdefender</code> ou <code>audit-network</code></td><td>Abre a pasta de instaladores ou a pasta de auditoria na rede.</td></tr>
+          <tr><td><code>sync-reports-network</code></td><td>—</td><td>Coleta, planeja e copia relatórios novos para o destino escolhido.</td></tr>
+          <tr><td><code>repair-domain-trust</code></td><td>—</td><td>Executa o reparo da relação de confiança com o domínio.</td></tr>
+          <tr><td><code>get-app-info</code></td><td>—</td><td>Devolve a versão do aplicativo e o caminho do logotipo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de preload.js e main.js.</p>
+  </div>
+
+  <h2 id="s13-5">13.5 Fluxo de uma chamada IPC</h2>
+  <p>A figura 19 ilustra o caminho de uma solicitação. O renderer chama um método de <code>window.fpApp</code>; o preload traduz a chamada em <code>ipcRenderer.invoke</code>; o processo principal recebe o evento, valida os parâmetros, executa a operação e devolve uma promessa com o resultado. Em operações longas, o processo principal envia eventos de progresso separados, que o preload repassa ao renderer por callbacks registrados.</p>
+
+  <figure id="fig-19">
+    <figcaption>Figura 19 – Fluxo de comunicação entre renderer, preload e processo principal</figcaption>
+    <img src="imagens/fig-19-ipc.png" alt="Diagrama de sequência com o renderer chamando window.fpApp, o preload usando ipcRenderer.invoke, o processo principal validando e executando, e a resposta ou evento de progresso retornando à interface.">
+    <p class="fonte">Fonte: elaborado pelo autor (2026) a partir de preload.js e main.js.</p>
+  </figure>
+
+  <h2 id="s13-6">13.6 Empacotamento e modo portátil</h2>
+  <p>O código da interface e os módulos Node.js são empacotados em <code>app.asar</code>. Os scripts PowerShell permanecem em <code>resources\resources</code>, fora do ASAR, porque precisam ser executados como arquivos independentes pelo <code>powershell.exe</code>. A função <code>resource()</code> resolve o caminho conforme o aplicativo esteja empacotado ou em desenvolvimento. A função <code>portableRoot()</code> retorna a pasta que contém o executável quando empacotado e a pasta do código em desenvolvimento.</p>
+  <p>O modo portátil depende dessa resolução de caminhos. Se o executável for movido sem a pasta <code>resources</code>, os scripts não serão encontrados e a auditoria falhará com mensagem específica. Se a pasta <code>Relatorios</code> não existir, ela será criada. O aplicativo não grava no Registro do Windows, não instala serviço e não cria atalhos permanentes.</p>
+
+  <h2 id="s13-7">13.7 Progresso e arquivos temporários</h2>
+  <p>O progresso da auditoria é comunicado por um arquivo temporário em <code>%TEMP%\FP_HARDWARE_AUDIT_PROGRESS.txt</code>. O script grava linhas no formato <code>percentual|status</code>; o processo principal lê o arquivo a cada 700 milissegundos e envia o evento ao renderer. Essa abordagem evita a necessidade de um canal IPC direto entre o PowerShell e o Electron e funciona mesmo quando o script é executado em uma janela separada.</p>
+  <p>O arquivo é sobrescrito a cada etapa e não é removido ao final. Ele não contém dados sensíveis, apenas percentual e descrição. Os arquivos de resultado das ações administrativas seguem o mesmo padrão: <code>FP_BITLOCKER_RESULT.txt</code>, <code>FP_ADMINS_LOCAIS_RESULT.txt</code> e <code>FP_DOMINIO_CONFIANCA_RESULT.txt</code>. O processo principal lê o status e a mensagem, mas não confia apenas no código de saída: o sucesso exige a confirmação “OK” gravada pelo script.</p>
+
+  <h2 id="s13-8">13.8 Execução de scripts e elevação</h2>
+  <p>Para a auditoria, o processo principal monta uma linha de comando com aspas e escape adequados, cria um comando PowerShell que usa <code>Start-Process -Verb RunAs</code> e codifica o comando em Base64 UTF-16LE. O processo auxiliar é iniciado oculto e aguarda o término do processo elevado. Essa técnica permite que a janela elevada permaneça visível para as interações e que o Electron saiba quando a execução terminou.</p>
+  <p>Para o BitLocker e o rebaixamento, o processo principal verifica se já está elevado; se estiver, executa o script diretamente em um novo PowerShell; se não, solicita UAC. Para o reparo de domínio, a janela é sempre visível, pois pode solicitar credenciais. Em todos os casos, o processo principal grava um arquivo de resultado “PENDENTE” antes de iniciar e só considera sucesso quando o script o substitui por “OK”.</p>
+
+  <h2 id="s13-9">13.9 Tratamento de erros e limites</h2>
+  <p>Os manipuladores IPC retornam objetos com <code>ok</code> e <code>message</code>. A interface exibe a mensagem e mantém o estado consistente. Erros de spawn, ausência de script, cancelamento de UAC, política de execução e falha de leitura são tratados separadamente. O processo principal evita concorrência com flags como <code>auditProcess</code> e <code>syncRunning</code>, que impedem duas operações simultâneas do mesmo tipo.</p>
+  <p>Os limites conhecidos incluem: dependência do Windows PowerShell 5.1 e de cmdlets disponíveis na versão do sistema; ausência de assinatura digital dos scripts; execução com privilégios elevados; CSP restritiva que pode afetar estilos inline; e ausência de atualização automática. Esses pontos devem ser considerados no hardened baseline e no plano de manutenção descritos no capítulo 15.</p>
+</section>
