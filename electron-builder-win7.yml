@@ -1,0 +1,24 @@
+# Empacotamento da versão para Windows 7.
+# Usa Electron 22.3.27, a última versão que roda no Windows 7/8/8.1.
+# Uso: npm run empacotar:win7
+appId: br.com.exemplo.tihardware.auditoria
+productName: Auditoria TI
+electronVersion: 22.3.27
+directories:
+  app: electron-win7
+  output: dist-win7
+asar: true
+files:
+  - "**/*"
+  - "!resources/**"
+  - "!node_modules/**"
+extraResources:
+  - from: electron-win7/resources
+    to: resources
+win:
+  icon: electron-win7/resources/icon.ico
+  target:
+    - target: dir
+      arch:
+        - x64
+        - ia32

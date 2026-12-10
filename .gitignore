@@ -8,6 +8,7 @@ electron/ui/
 
 # Empacotamento
 dist/
+dist-*/
 release/
 
 # Configuração local: contém endereços internos da rede e o domínio.

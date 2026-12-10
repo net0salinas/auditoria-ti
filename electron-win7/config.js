@@ -26,26 +26,36 @@ const exemplo = {
   }
 };
 
+// O arquivo fica em resources/config.json. Em desenvolvimento, ao lado do
+// código; empacotado, em process.resourcesPath (fora do app.asar).
+function candidatos() {
+  const lista = [path.join(__dirname, 'resources', 'config.json')];
+  if (process.resourcesPath) lista.push(path.join(process.resourcesPath, 'resources', 'config.json'));
+  return [...new Set(lista)];
+}
+
 function carregar() {
-  const arquivo = path.join(__dirname, 'resources', 'config.json');
-  try {
-    const local = JSON.parse(fs.readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
-    return {
-      ...exemplo,
-      ...local,
-      rede: {
-        ...exemplo.rede,
-        ...(local.rede || {}),
-        pastasCompartilhadas: {
-          ...exemplo.rede.pastasCompartilhadas,
-          ...((local.rede || {}).pastasCompartilhadas || {})
-        }
-      },
-      auditoria: { ...exemplo.auditoria, ...(local.auditoria || {}) }
-    };
-  } catch {
-    return exemplo;
+  for (const arquivo of candidatos()) {
+    try {
+      const local = JSON.parse(fs.readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
+      return {
+        ...exemplo,
+        ...local,
+        rede: {
+          ...exemplo.rede,
+          ...(local.rede || {}),
+          pastasCompartilhadas: {
+            ...exemplo.rede.pastasCompartilhadas,
+            ...((local.rede || {}).pastasCompartilhadas || {})
+          }
+        },
+        auditoria: { ...exemplo.auditoria, ...(local.auditoria || {}) }
+      };
+    } catch {
+      // Tenta o próximo local.
+    }
   }
+  return exemplo;
 }
 
 module.exports = carregar();

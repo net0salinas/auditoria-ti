@@ -11,7 +11,9 @@
     "ui": "next build && node scripts/copiar-ui.js",
     "app": "npm run ui && electron electron",
     "app:dev": "node scripts/app-dev.js",
-    "empacotar": "npm run ui && electron-builder --win --x64"
+    "app:win7": "npx --yes electron@22.3.27 electron-win7",
+    "empacotar": "npm run ui && electron-builder --win --x64",
+    "empacotar:win7": "electron-builder --config electron-builder-win7.yml --win"
   },
   "dependencies": {
     "next": "16.5.1",

@@ -6,7 +6,8 @@ Aplicativo portátil de auditoria de computadores. A interface foi convertida pa
 de funcionalidades.
 
 - Versão: **1.11.0**
-- Plataforma: Windows 10/11 (a versão para Windows 7 está em `electron-win7/`)
+- Plataforma: Windows 10/11 (interface Next.js). Para Windows 7/8/8.1 existe a
+  versão com a interface original em `electron-win7/` — veja a seção específica.
 - Funciona a partir de um pendrive, sem instalação.
 
 ## Como funciona
@@ -69,6 +70,42 @@ npm run empacotar
 O resultado fica em `dist/`. A pasta gerada é portátil: pode ser copiada para um
 pendrive. Os scripts PowerShell ficam em `resources/` e os relatórios em
 `Relatorios/`, ao lado do executável.
+
+## Versão para Windows 7
+
+A interface Next.js não roda no Windows 7: o navegador interno da versão do
+Electron compatível com esse sistema é antigo demais. Por isso a versão do
+Windows 7 mantém a interface original, com **todas as funções** (auditoria,
+relatórios, ferramentas, Office e ações administrativas).
+
+Ela usa o Electron 22.3.27, a última versão que roda no Windows 7/8/8.1, e os
+scripts PowerShell compatíveis com o PowerShell 2.0 nativo.
+
+Para gerar o pacote:
+
+```bash
+npm run empacotar:win7
+```
+
+Saída:
+
+| Pasta | Sistema |
+|---|---|
+| `dist-win7/win-unpacked` | Windows 7, 8 e 8.1 — 64 bits |
+| `dist-win7/win-ia32-unpacked` | Windows 7, 8 e 8.1 — 32 bits |
+
+Copie a pasta correspondente para o computador com Windows 7 e execute
+`Auditoria TI.exe`. Não é preciso instalar nada.
+
+Para abrir a versão do Windows 7 nesta máquina (Windows 10/11), apenas para
+conferir a interface:
+
+```bash
+npm run app:win7
+```
+
+Esse comando baixa o Electron 22.3.27 na primeira execução e abre o aplicativo
+com ele, reproduzindo o ambiente do Windows 7.
 
 ## Configuração local (obrigatória para a rede da empresa)
 
