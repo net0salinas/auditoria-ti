@@ -57,13 +57,13 @@ async function capturar(win, nome) {
   }
 }
 
-function preencherLogin(email, senha) {
+function preencherLogin(identificador, senha) {
   return `(() => {
     const email = document.getElementById('login-email');
     const senha = document.getElementById('login-senha');
     if (!email || !senha) return false;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    setter.call(email, ${JSON.stringify(email)});
+    setter.call(email, ${JSON.stringify(identificador)});
     email.dispatchEvent(new Event('input', { bubbles: true }));
     setter.call(senha, ${JSON.stringify(senha)});
     senha.dispatchEvent(new Event('input', { bubbles: true }));
@@ -104,7 +104,7 @@ app.whenReady().then(async () => {
       await capturar(win, '0-login');
 
       // Senha errada: confere a mensagem devolvida pelo Supabase.
-      await win.webContents.executeJavaScript(preencherLogin('teste.sem.usuario@exemplo.com', 'senha-errada-123'));
+      await win.webContents.executeJavaScript(preencherLogin('ti.sem.usuario', 'senha-errada-123'));
       await pausa(6000);
       resultado.erroLogin = await win.webContents.executeJavaScript(
         "(document.querySelector('.login-msg')?.textContent || '').slice(0, 200)"

@@ -174,9 +174,29 @@ preencha o arquivo local `electron/resources/config.json`:
 
 ### 5. Entrar e enviar
 
-Abra o aplicativo, informe e-mail e senha e clique em **Entrar**. Em **Nuvem de
-auditorias**, clique em **Enviar auditorias novas**. Só as auditorias ainda não
-enviadas são gravadas; as demais são ignoradas. Nada é apagado nem substituído.
+Abra o aplicativo e informe **usuário ou e-mail** com a senha:
+
+- `ti.valdir` — nome curto definido na criação do usuário;
+- `pessoa@empresa.com.br` — conta criada diretamente no Supabase.
+
+Em **Nuvem de auditorias**, clique em **Enviar auditorias novas**. Só as
+auditorias ainda não enviadas são gravadas; as demais são ignoradas. Nada é
+apagado nem substituído.
+
+### Usuários com nome curto
+
+O Supabase Auth exige um e-mail por trás de cada conta. Para permitir nomes como
+`ti.valdir`, o aplicativo usa um domínio interno: `ti.valdir` vira
+`ti.valdir@auditoria.local`. Não é um e-mail real e não recebe mensagens.
+
+- Contas criadas pela tela **Administração** usam esse formato.
+- Contas criadas no painel do Supabase com e-mail real continuam entrando pelo
+  e-mail.
+- Como o domínio interno não recebe mensagens, a recuperação de senha por e-mail
+  não se aplica a esses usuários: o administrador define uma nova senha.
+
+Para dar um nome curto a quem já usa e-mail, crie o novo acesso em
+**Administração** (com o papel desejado) e desative a conta antiga.
 
 ### Papéis
 

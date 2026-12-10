@@ -9,7 +9,28 @@ const crypto = require('crypto');
 
 const STATUS_INVALIDO = /^(NAO INFORMADO|NÃO INFORMADO|NONE|NULL)$/i;
 const VALIDADE_SESSAO_MS = 7 * 24 * 60 * 60 * 1000;
+// Contas com nome curto (ex.: ti.valdir) usam este domínio interno apenas como
+// identificador no Supabase Auth. Não é um e-mail real.
+const DOMINIO_LOGIN = 'auditoria.local';
+const FORMATO_LOGIN = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 let sessao = null;
+
+// Aceita "ti.valdir" ou "pessoa@empresa.com.br". O primeiro vira
+// "ti.valdir@auditoria.local"; o segundo é usado como está.
+function normalizarIdentificador(valor) {
+  const texto = String(valor || '').trim().toLowerCase();
+  if (!texto) return { email: '', login: '', erro: 'Informe o e-mail ou o usuário.' };
+  if (texto.includes('@')) return { email: texto, login: '', erro: '' };
+  if (!FORMATO_LOGIN.test(texto)) {
+    return {
+      email: '',
+      login: texto,
+      erro:
+        'Usuário inválido. Use de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado (ex.: ti.valdir).'
+    };
+  }
+  return { email: `${texto}@${DOMINIO_LOGIN}`, login: texto, erro: '' };
+}
 
 const limpar = (valor) => {
   const texto = String(valor ?? '').trim();
@@ -164,22 +185,23 @@ async function buscarPerfil(config, id) {
   return perfil || null;
 }
 
-async function entrar(config, email, senha) {
+async function entrar(config, identificador, senha) {
   exigirConfiguracao(config);
-  const login = String(email || '').trim();
-  if (!login || !senha) throw new Error('Informe o e-mail e a senha.');
+  const alvo = normalizarIdentificador(identificador);
+  if (alvo.erro) throw new Error(alvo.erro);
+  if (!senha) throw new Error('Informe a senha.');
 
   const { ok, status, dados } = await requisitar(
     `${urlBase(config)}/auth/v1/token?grant_type=password`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: chavePublica(config) },
-      body: JSON.stringify({ email: login, password: String(senha) })
+      body: JSON.stringify({ email: alvo.email, password: String(senha) })
     }
   );
 
   if (!ok) throw new Error(descreverErro(dados, status, 'Não foi possível entrar'));
-  sessao = montarSessao(dados || {}, login);
+  sessao = montarSessao(dados || {}, alvo.email);
 
   const perfil = await buscarPerfil(config);
   if (!perfil) {
@@ -397,6 +419,7 @@ async function listarUsuarios(config) {
     id: String(usuario?.id || ''),
     nome: String(usuario?.nome || ''),
     email: String(usuario?.email || ''),
+    login: String(usuario?.login || ''),
     papel: String(usuario?.papel || 'tecnico'),
     ativo: Boolean(usuario?.ativo),
     criadoEm: String(usuario?.criado_em || '')
@@ -407,7 +430,7 @@ async function criarUsuario(config, dados) {
   return chamarAdministracao(config, {
     acao: 'criar',
     nome: String(dados?.nome || '').trim(),
-    email: String(dados?.email || '').trim(),
+    login: String(dados?.login || '').trim().toLowerCase(),
     senha: String(dados?.senha || ''),
     papel: String(dados?.papel || 'tecnico')
   });

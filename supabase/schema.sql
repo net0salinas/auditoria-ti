@@ -48,16 +48,23 @@ create table if not exists public.auditoria_itens (
 );
 
 -- Perfil de cada usuário. A senha fica em auth.users; aqui ficam nome e papel.
+-- O campo login permite entrar com um nome curto (ex.: ti.valdir). Nesse caso o
+-- e-mail interno no Supabase é login@auditoria.local.
 create table if not exists public.perfis (
   id            uuid primary key references auth.users (id) on delete cascade,
   nome          text,
   email         text,
+  login         text,
   papel         text not null default 'tecnico'
                 check (papel in ('tecnico', 'admin', 'total')),
   ativo         boolean not null default true,
   criado_em     timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
+
+alter table public.perfis add column if not exists login text;
+create unique index if not exists perfis_login_uk
+  on public.perfis (lower(login)) where login is not null;
 
 create index if not exists auditorias_computador_data_idx
   on public.auditorias (upper(computador), data_hora_geracao desc);
@@ -170,11 +177,15 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.perfis (id, nome, email, papel, ativo)
+  insert into public.perfis (id, nome, email, login, papel, ativo)
   values (
     new.id,
     coalesce(nullif(new.raw_user_meta_data ->> 'nome', ''), split_part(new.email, '@', 1)),
     new.email,
+    case
+      when new.email ilike '%@auditoria.local' then split_part(new.email, '@', 1)
+      else null
+    end,
     'tecnico',
     true
   )
@@ -189,15 +200,21 @@ create trigger ao_criar_usuario
   for each row execute function public.criar_perfil_novo_usuario();
 
 -- Perfis para usuários que já existiam antes deste script.
-insert into public.perfis (id, nome, email, papel, ativo)
+insert into public.perfis (id, nome, email, login, papel, ativo)
 select
   u.id,
   coalesce(nullif(u.raw_user_meta_data ->> 'nome', ''), split_part(u.email, '@', 1)),
   u.email,
+  case when u.email ilike '%@auditoria.local' then split_part(u.email, '@', 1) else null end,
   'tecnico',
   true
 from auth.users u
 on conflict (id) do nothing;
+
+-- Preenche o login de contas criadas com o domínio interno.
+update public.perfis
+set login = split_part(email, '@', 1)
+where login is null and email ilike '%@auditoria.local';
 
 -- 6. Permissões de tabela --------------------------------------------------
 

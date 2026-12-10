@@ -1,4 +1,4 @@
-// Testa a integração com o Supabase sem acessar a rede: o fetch é substituído
+﻿// Testa a integração com o Supabase sem acessar a rede: o fetch é substituído
 // por uma simulação das respostas do Supabase.
 // Uso: node scripts/testar-nuvem.js
 const assert = require('assert');
@@ -33,7 +33,7 @@ global.fetch = async (url, opcoes = {}) => {
       access_token: 'token-de-teste',
       refresh_token: 'refresh-de-teste',
       expires_in: 3600,
-      user: { id: 'usuario-1', email: 'tecnico@exemplo.com' }
+      user: { id: 'usuario-1', email: corpo.email }
     });
   }
 
@@ -42,13 +42,19 @@ global.fetch = async (url, opcoes = {}) => {
       access_token: 'token-renovado',
       refresh_token: 'refresh-renovado',
       expires_in: 3600,
-      user: { id: 'usuario-1', email: 'tecnico@exemplo.com' }
+      user: { id: 'usuario-1', email: 'ti.valdir@auditoria.local' }
     });
   }
 
   if (url.includes('/rest/v1/perfis')) {
     return responder([
-      { nome: 'Técnico de Teste', email: 'tecnico@exemplo.com', papel: 'total', ativo: true }
+      {
+        nome: 'Técnico de Teste',
+        email: 'ti.valdir@auditoria.local',
+        login: 'ti.valdir',
+        papel: 'total',
+        ativo: true
+      }
     ]);
   }
 
@@ -87,7 +93,8 @@ global.fetch = async (url, opcoes = {}) => {
           {
             id: 'usuario-1',
             nome: 'Técnico de Teste',
-            email: 'tecnico@exemplo.com',
+            email: 'ti.valdir@auditoria.local',
+            login: 'ti.valdir',
             papel: 'total',
             ativo: true,
             criado_em: '2026-01-01T00:00:00Z'
@@ -130,14 +137,27 @@ function relatorioExemplo() {
 
 async function principal() {
   // 1. Login incorreto.
-  await assert.rejects(() => nuvem.entrar(config, 'tecnico@exemplo.com', 'errada'), /E-mail ou senha incorretos/);
+  await assert.rejects(() => nuvem.entrar(config, 'ti.valdir', 'errada'), /E-mail ou senha incorretos/);
+
+  // 1b. Usuário curto vira e-mail interno.
+  await nuvem.entrar(config, 'TI.Valdir', 'certa');
+  const requisicaoLogin = chamadas.filter((c) => c.url.includes('grant_type=password')).at(-1);
+  assert.strictEqual(requisicaoLogin.corpo.email, 'ti.valdir@auditoria.local');
+
+  // 1c. E-mail completo é usado como está.
+  await nuvem.entrar(config, 'pessoa@empresa.com.br', 'certa');
+  const requisicaoEmail = chamadas.filter((c) => c.url.includes('grant_type=password')).at(-1);
+  assert.strictEqual(requisicaoEmail.corpo.email, 'pessoa@empresa.com.br');
+
+  // 1d. Usuário fora do formato é recusado antes de chamar a nuvem.
+  await assert.rejects(() => nuvem.entrar(config, 'a b', 'certa'), /Usuário inválido/);
 
   // 2. Login correto, com perfil.
-  const conta = await nuvem.entrar(config, 'tecnico@exemplo.com', 'certa');
+  const conta = await nuvem.entrar(config, 'ti.valdir', 'certa');
   assert.strictEqual(conta.conectado, true);
   assert.strictEqual(conta.papel, 'total');
   assert.strictEqual(conta.nome, 'Técnico de Teste');
-  assert.strictEqual(conta.email, 'tecnico@exemplo.com');
+  assert.strictEqual(conta.email, 'ti.valdir@auditoria.local');
 
   // 3. Envio.
   const arquivo = relatorioExemplo();
@@ -168,16 +188,18 @@ async function principal() {
   const usuarios = await nuvem.listarUsuarios(config);
   assert.strictEqual(usuarios.length, 1);
   assert.strictEqual(usuarios[0].papel, 'total');
+  assert.strictEqual(usuarios[0].login, 'ti.valdir');
   assert.strictEqual(usuarios[0].ativo, true);
 
   await nuvem.criarUsuario(config, {
     nome: 'Novo Técnico',
-    email: 'novo@exemplo.com',
+    login: 'ti.novo',
     senha: 'senha12345',
     papel: 'tecnico'
   });
   const criacao = chamadas.filter((c) => c.url.endsWith('/admin-usuarios')).at(-1).corpo;
   assert.strictEqual(criacao.acao, 'criar');
+  assert.strictEqual(criacao.login, 'ti.novo');
   assert.strictEqual(criacao.papel, 'tecnico');
 
   await nuvem.atualizarUsuario(config, { id: 'usuario-2', papel: 'admin' });
@@ -207,7 +229,7 @@ async function principal() {
   const depois = nuvem.sair(config);
   assert.strictEqual(depois.conectado, false);
 
-  console.log('OK: login, perfil, envio, reenvio, dashboard, administração e sessão de 7 dias conferidos.');
+  console.log('OK: login por usuário e e-mail, perfil, envio, dashboard, administração e sessão de 7 dias conferidos.');
   console.log(`Requisições simuladas: ${chamadas.length}`);
 }
 

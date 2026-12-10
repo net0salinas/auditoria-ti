@@ -18,7 +18,7 @@ export default function AdminView({ conta }: Props) {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [nome, setNome] = useState('');
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [senha, setSenha] = useState('');
   const [papel, setPapel] = useState<Papel>('tecnico');
   const [criando, setCriando] = useState(false);
@@ -49,14 +49,14 @@ export default function AdminView({ conta }: Props) {
     try {
       const resposta = await getFpApp().usuariosCriar({
         nome: nome.trim(),
-        email: email.trim(),
+        login: login.trim().toLowerCase(),
         senha,
         papel
       });
       if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível criar o usuário.');
-      setAviso(`Usuário ${email.trim()} criado como ${NOMES_PAPEL[papel].toLowerCase()}.`);
+      setAviso(`Usuário ${login.trim().toLowerCase()} criado como ${NOMES_PAPEL[papel].toLowerCase()}.`);
       setNome('');
-      setEmail('');
+      setLogin('');
       setSenha('');
       setPapel('tecnico');
       await carregar();
@@ -73,7 +73,7 @@ export default function AdminView({ conta }: Props) {
     try {
       const resposta = await getFpApp().usuariosAtualizar({ id: usuario.id, ...mudancas });
       if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível atualizar o usuário.');
-      setAviso(`Usuário ${usuario.email} atualizado.`);
+      setAviso(`Usuário ${usuario.login || usuario.email} atualizado.`);
       await carregar();
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : String(falha));
@@ -111,13 +111,14 @@ export default function AdminView({ conta }: Props) {
             placeholder="Nome do técnico"
             disabled={criando}
           />
-          <label htmlFor="novo-email">E-mail</label>
+          <label htmlFor="novo-login">Usuário (login)</label>
           <input
-            id="novo-email"
-            type="email"
-            value={email}
-            onChange={(evento) => setEmail(evento.target.value)}
-            placeholder="tecnico@empresa.com.br"
+            id="novo-login"
+            value={login}
+            onChange={(evento) => setLogin(evento.target.value.toLowerCase())}
+            placeholder="ti.nome"
+            pattern="[a-z0-9][a-z0-9._\-]{2,29}"
+            title="3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado."
             required
             disabled={criando}
           />
@@ -183,7 +184,7 @@ export default function AdminView({ conta }: Props) {
             <thead>
               <tr>
                 <th>Nome</th>
-                <th>E-mail</th>
+                <th>Usuário</th>
                 <th>Papel</th>
                 <th>Situação</th>
                 <th>Ações</th>
@@ -199,7 +200,7 @@ export default function AdminView({ conta }: Props) {
                       <strong>{usuario.nome || '—'}</strong>
                       {ehVoce ? <small className="muted"> (você)</small> : null}
                     </td>
-                    <td>{usuario.email}</td>
+                    <td>{usuario.login || usuario.email}</td>
                     <td>
                       <select
                         value={usuario.papel}

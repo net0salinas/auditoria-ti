@@ -28,6 +28,10 @@ const CHAVE_PUBLICA =
 const CHAVE_SERVICO =
   Deno.env.get('SUPABASE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const PAPEIS = ['tecnico', 'admin', 'total'];
+// Contas com nome curto usam este domínio interno apenas como identificador no
+// Supabase Auth. Não é um e-mail de verdade e não recebe mensagens.
+const DOMINIO_LOGIN = 'auditoria.local';
+const FORMATO_LOGIN = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
 const CABECALHOS = {
   'Content-Type': 'application/json',
@@ -124,7 +128,7 @@ Deno.serve(async (requisicao) => {
     // A política de leitura já permite que admin e total vejam todos os perfis.
     const { data, error } = await clienteUsuario
       .from('perfis')
-      .select('id, nome, email, papel, ativo, criado_em')
+      .select('id, nome, email, login, papel, ativo, criado_em')
       .order('nome', { ascending: true });
     if (error) return responder({ ok: false, mensagem: error.message }, 400);
     return responder({ ok: true, usuarios: data ?? [] });
@@ -132,16 +136,48 @@ Deno.serve(async (requisicao) => {
 
   if (acao === 'criar') {
     const nome = String(corpo?.nome ?? '').trim();
-    const email = String(corpo?.email ?? '').trim().toLowerCase();
+    const login = String(corpo?.login ?? '').trim().toLowerCase();
+    const emailInformado = String(corpo?.email ?? '').trim().toLowerCase();
     const senha = String(corpo?.senha ?? '');
     const papel = String(corpo?.papel ?? 'tecnico');
 
-    if (!email || !senha) return responder({ ok: false, mensagem: 'Informe e-mail e senha.' }, 400);
+    if (!senha) return responder({ ok: false, mensagem: 'Informe a senha.' }, 400);
     if (senha.length < 8) return responder({ ok: false, mensagem: 'A senha deve ter ao menos 8 caracteres.' }, 400);
     if (!PAPEIS.includes(papel)) return responder({ ok: false, mensagem: 'Papel inválido.' }, 400);
     if (papel !== 'tecnico' && papelChamador !== 'total') {
       return responder({ ok: false, mensagem: 'Somente o acesso total pode criar admin ou total.' }, 403);
     }
+
+    let loginFinal: string | null = null;
+    let email = emailInformado;
+
+    if (login) {
+      if (login.includes('@')) {
+        return responder({ ok: false, mensagem: 'Informe apenas o nome de usuário, sem @.' }, 400);
+      }
+      if (!FORMATO_LOGIN.test(login)) {
+        return responder(
+          {
+            ok: false,
+            mensagem:
+              'Nome de usuário inválido. Use de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado (ex.: ti.valdir).',
+          },
+          400
+        );
+      }
+      const { data: existente } = await clienteUsuario
+        .from('perfis')
+        .select('id')
+        .eq('login', login)
+        .maybeSingle();
+      if (existente) {
+        return responder({ ok: false, mensagem: 'Já existe um usuário com este nome de acesso.' }, 400);
+      }
+      loginFinal = login;
+      email = `${login}@${DOMINIO_LOGIN}`;
+    }
+
+    if (!email) return responder({ ok: false, mensagem: 'Informe o nome de usuário ou o e-mail.' }, 400);
     if (!CHAVE_SERVICO) {
       return responder(
         {
@@ -167,7 +203,7 @@ Deno.serve(async (requisicao) => {
     // O gatilho do banco cria o perfil como técnico; aqui ajustamos nome e papel.
     const { data: atualizados, error: erroAtualizacao } = await clienteUsuario
       .from('perfis')
-      .update({ nome: nome || null, papel })
+      .update({ nome: nome || null, papel, login: loginFinal })
       .eq('id', criado.user.id)
       .select('id');
 

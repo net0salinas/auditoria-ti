@@ -39,7 +39,7 @@ export default function LoginScreen({ configurada, aviso, onEntrar }: Props) {
         </div>
 
         <h1>Entrar no aplicativo</h1>
-        <p className="sub">Use o e-mail e a senha cadastrados pelo administrador.</p>
+        <p className="sub">Use seu usuário (ex.: ti.valdir) ou o e-mail cadastrado.</p>
 
         {!configurada ? (
           <p className="login-info">
@@ -51,14 +51,16 @@ export default function LoginScreen({ configurada, aviso, onEntrar }: Props) {
         {configurada && aviso ? <p className="login-info">{aviso}</p> : null}
 
         <form className="cloud-form" onSubmit={entrar}>
-          <label htmlFor="login-email">E-mail</label>
+          <label htmlFor="login-email">Usuário ou e-mail</label>
           <input
             id="login-email"
-            type="email"
+            type="text"
             autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             value={email}
             onChange={(evento) => setEmail(evento.target.value)}
-            placeholder="tecnico@empresa.com.br"
+            placeholder="ti.valdir"
             disabled={!configurada || entrando}
             required
           />

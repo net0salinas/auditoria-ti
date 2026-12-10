@@ -72,6 +72,7 @@ export type UsuarioSistema = {
   id: string;
   nome: string;
   email: string;
+  login: string;
   papel: Papel;
   ativo: boolean;
   criadoEm: string;
@@ -132,12 +133,12 @@ export type FpApp = {
   syncReports: () => Promise<Resposta>;
   authSituacao: () => Promise<Conta>;
   authRestaurar: () => Promise<Conta>;
-  authEntrar: (email: string, senha: string) => Promise<Conta>;
+  authEntrar: (identificador: string, senha: string) => Promise<Conta>;
   authSair: () => Promise<Conta>;
   usuariosListar: () => Promise<RespostaUsuarios>;
   usuariosCriar: (dados: {
     nome: string;
-    email: string;
+    login: string;
     senha: string;
     papel: Papel;
   }) => Promise<Resposta>;
