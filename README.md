@@ -152,6 +152,14 @@ curl -i -X POST "https://SEU-PROJETO.supabase.co/functions/v1/admin-usuarios" \
   -H "apikey: SUA_CHAVE_PUBLISHABLE" -H "Content-Type: application/json" -d "{}"
 ```
 
+Se aparecer **"acesso negado (Seu perfil está inativo)"** logo após atualizar o
+arquivo da função, publique a função novamente: a versão anterior lia o perfil
+com a chave de serviço, que pode não existir em projetos com as chaves novas.
+
+Se aparecer **"A chave de serviço não está disponível"** ao criar usuário, abra
+**Edge Functions → Secrets** e confira `SUPABASE_SECRET_KEY` (ou
+`SUPABASE_SERVICE_ROLE_KEY`). Listar e alterar usuários não dependem dela.
+
 ### 4. Configurar o aplicativo
 
 Em **Project Settings → API**, copie a *Project URL* e a chave *publishable* e

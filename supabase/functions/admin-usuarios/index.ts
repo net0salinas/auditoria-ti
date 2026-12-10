@@ -6,8 +6,6 @@
 //
 // Como publicar: painel do Supabase > Edge Functions > Deploy a new function >
 // Via editor. Nome: admin-usuarios. Cole este arquivo e clique em Deploy.
-// As variáveis SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY já
-// existem no ambiente das funções; não é preciso configurar nada.
 //
 // Ações aceitas (POST, corpo JSON):
 //   { "acao": "listar" }
@@ -23,8 +21,12 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const URL_SUPABASE = Deno.env.get('SUPABASE_URL') ?? '';
-const CHAVE_SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const CHAVE_ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+// Projetos novos usam as chaves novas (publishable/secret); os antigos usam
+// anon/service_role. A função aceita as duas formas.
+const CHAVE_PUBLICA =
+  Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const CHAVE_SERVICO =
+  Deno.env.get('SUPABASE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const PAPEIS = ['tecnico', 'admin', 'total'];
 
 const CABECALHOS = {
@@ -61,30 +63,52 @@ Deno.serve(async (requisicao) => {
     return responder({ ok: false, mensagem: 'É necessário estar autenticado.' }, 401);
   }
 
-  // Confere o token do usuário que está chamando.
-  const clienteUsuario = createClient(URL_SUPABASE, CHAVE_ANON, {
+  // Cliente com o token de quem chamou. Respeita as políticas do banco.
+  const clienteUsuario = createClient(URL_SUPABASE, CHAVE_PUBLICA, {
     global: { headers: { Authorization: autorizacao } },
   });
+
   const { data: dadosUsuario, error: erroUsuario } = await clienteUsuario.auth.getUser();
   if (erroUsuario || !dadosUsuario?.user) {
     return responder({ ok: false, mensagem: 'Sessão inválida. Entre novamente.' }, 401);
   }
   const usuario = dadosUsuario.user;
 
-  // Cliente com a chave de serviço: só usado depois das verificações abaixo.
-  const admin = createClient(URL_SUPABASE, CHAVE_SERVICO);
-
-  const { data: perfilChamador } = await admin
+  // O próprio perfil é lido com o token do usuário: a política do banco permite
+  // a própria linha, então não depende da chave secreta.
+  const { data: perfilChamador, error: erroPerfil } = await clienteUsuario
     .from('perfis')
     .select('papel, ativo')
     .eq('id', usuario.id)
     .maybeSingle();
 
-  if (!perfilChamador?.ativo) {
-    return responder({ ok: false, mensagem: 'Seu perfil está inativo.' }, 403);
+  if (erroPerfil) {
+    return responder(
+      { ok: false, mensagem: `Não foi possível ler seu perfil: ${erroPerfil.message}` },
+      500
+    );
+  }
+  if (!perfilChamador) {
+    return responder(
+      {
+        ok: false,
+        mensagem:
+          'Perfil não encontrado para este usuário. Execute o script supabase/schema.sql no projeto.',
+      },
+      403
+    );
+  }
+  if (!perfilChamador.ativo) {
+    return responder(
+      { ok: false, mensagem: 'Seu perfil está inativo. Fale com o administrador.' },
+      403
+    );
   }
   if (!['admin', 'total'].includes(perfilChamador.papel)) {
-    return responder({ ok: false, mensagem: 'Somente administradores podem gerenciar usuários.' }, 403);
+    return responder(
+      { ok: false, mensagem: 'Somente administradores podem gerenciar usuários.' },
+      403
+    );
   }
   const papelChamador: string = perfilChamador.papel;
 
@@ -97,7 +121,8 @@ Deno.serve(async (requisicao) => {
   const acao = String(corpo?.acao ?? '');
 
   if (acao === 'listar') {
-    const { data, error } = await admin
+    // A política de leitura já permite que admin e total vejam todos os perfis.
+    const { data, error } = await clienteUsuario
       .from('perfis')
       .select('id, nome, email, papel, ativo, criado_em')
       .order('nome', { ascending: true });
@@ -117,7 +142,18 @@ Deno.serve(async (requisicao) => {
     if (papel !== 'tecnico' && papelChamador !== 'total') {
       return responder({ ok: false, mensagem: 'Somente o acesso total pode criar admin ou total.' }, 403);
     }
+    if (!CHAVE_SERVICO) {
+      return responder(
+        {
+          ok: false,
+          mensagem:
+            'A chave de serviço não está disponível nesta função. Confira em Edge Functions > Secrets se SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY) existe.',
+        },
+        500
+      );
+    }
 
+    const admin = createClient(URL_SUPABASE, CHAVE_SERVICO);
     const { data: criado, error } = await admin.auth.admin.createUser({
       email,
       password: senha,
@@ -129,11 +165,31 @@ Deno.serve(async (requisicao) => {
     }
 
     // O gatilho do banco cria o perfil como técnico; aqui ajustamos nome e papel.
-    const { error: erroPerfil } = await admin
+    const { data: atualizados, error: erroAtualizacao } = await clienteUsuario
       .from('perfis')
       .update({ nome: nome || null, papel })
-      .eq('id', criado.user.id);
-    if (erroPerfil) return responder({ ok: false, mensagem: erroPerfil.message }, 400);
+      .eq('id', criado.user.id)
+      .select('id');
+
+    if (erroAtualizacao) {
+      return responder(
+        {
+          ok: false,
+          mensagem: `Usuário criado, mas o perfil não foi atualizado: ${erroAtualizacao.message}`,
+        },
+        500
+      );
+    }
+    if (!atualizados?.length) {
+      return responder(
+        {
+          ok: false,
+          mensagem:
+            'Usuário criado, mas o perfil não foi encontrado. Execute o script supabase/schema.sql (gatilho de criação de perfil).',
+        },
+        500
+      );
+    }
 
     return responder({ ok: true, id: criado.user.id });
   }
@@ -142,7 +198,12 @@ Deno.serve(async (requisicao) => {
     const id = String(corpo?.id ?? '');
     if (!id) return responder({ ok: false, mensagem: 'Informe o usuário.' }, 400);
 
-    const { data: alvo } = await admin.from('perfis').select('papel, ativo').eq('id', id).maybeSingle();
+    const { data: alvo, error: erroAlvo } = await clienteUsuario
+      .from('perfis')
+      .select('papel, ativo')
+      .eq('id', id)
+      .maybeSingle();
+    if (erroAlvo) return responder({ ok: false, mensagem: erroAlvo.message }, 400);
     if (!alvo) return responder({ ok: false, mensagem: 'Usuário não encontrado.' }, 404);
 
     if (alvo.papel !== 'tecnico' && papelChamador !== 'total') {
@@ -169,7 +230,7 @@ Deno.serve(async (requisicao) => {
         return responder({ ok: false, mensagem: 'Você não pode desativar o próprio acesso.' }, 400);
       }
       if (!ativo && alvo.papel === 'total') {
-        const { count } = await admin
+        const { count } = await clienteUsuario
           .from('perfis')
           .select('id', { count: 'exact', head: true })
           .eq('papel', 'total')
@@ -185,11 +246,25 @@ Deno.serve(async (requisicao) => {
       mudancas.nome = String(corpo.nome).trim() || null;
     }
 
-    const { error } = await admin.from('perfis').update(mudancas).eq('id', id);
-    if (error) return responder({ ok: false, mensagem: error.message }, 400);
+    // A política de atualização do banco também valida estas regras.
+    const { data: atualizados, error } = await clienteUsuario
+      .from('perfis')
+      .update(mudancas)
+      .eq('id', id)
+      .select('id');
 
-    // A desativação já bloqueia o acesso: as políticas do banco exigem perfil
-    // ativo e o aplicativo recusa o login de perfil inativo.
+    if (error) return responder({ ok: false, mensagem: error.message }, 400);
+    if (!atualizados?.length) {
+      return responder(
+        {
+          ok: false,
+          mensagem:
+            'A alteração não foi permitida. Confira se o script supabase/schema.sql foi executado e se você tem permissão para alterar este usuário.',
+        },
+        403
+      );
+    }
+
     return responder({ ok: true });
   }
 
