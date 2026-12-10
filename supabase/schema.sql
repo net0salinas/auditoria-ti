@@ -6,7 +6,8 @@
 --
 -- Regras aplicadas:
 --   - Só usuários autenticados e com perfil ativo leem ou gravam dados.
---   - Cada auditoria guarda quem a enviou (enviado_por).
+--   - Cada auditoria guarda quem a enviou (enviado_por) e quem a executou
+--     logado no aplicativo (auditado_por).
 --   - O mesmo arquivo não é gravado duas vezes (coluna hash única).
 --   - Papéis: tecnico, admin e total (acesso total).
 --
@@ -97,6 +98,11 @@ alter table public.auditorias
   add column if not exists pasta_id uuid references public.pastas (id) on delete set null;
 
 create index if not exists auditorias_pasta_idx on public.auditorias (pasta_id);
+
+-- Quem auditou: o usuário que estava logado no aplicativo quando a auditoria
+-- foi iniciada. A conta do Windows que executou o script (elevada) continua
+-- registrada em usuario_execucao.
+alter table public.auditorias add column if not exists auditado_por text;
 
 create or replace view public.pastas_com_total
 with (security_invoker = true) as
@@ -285,7 +291,7 @@ as $$
     select
       a.id, a.data_hora_geracao, a.computador, a.setor, a.pasta_id,
       a.aprovados, a.em_atencao, a.reprovados, a.total_itens, a.arquivo,
-      a.criado_em, f.nome as pasta_nome
+      a.criado_em, a.auditado_por, f.nome as pasta_nome
     from public.auditorias a
     left join public.pastas f on f.id = a.pasta_id
     where (p_de is null or a.data_hora_geracao::date >= p_de)
@@ -308,6 +314,8 @@ as $$
       case when p_ordem = 'computador_desc' then upper(computador) end desc nulls last,
       case when p_ordem = 'setor_asc' then upper(setor) end asc nulls last,
       case when p_ordem = 'setor_desc' then upper(setor) end desc nulls last,
+      case when p_ordem = 'auditado_asc' then upper(auditado_por) end asc nulls last,
+      case when p_ordem = 'auditado_desc' then upper(auditado_por) end desc nulls last,
       case when p_ordem = 'pasta_asc' then upper(pasta_nome) end asc nulls last,
       case when p_ordem = 'pasta_desc' then upper(pasta_nome) end desc nulls last,
       case when p_ordem = 'aprovados_asc' then aprovados end asc nulls last,
@@ -331,6 +339,7 @@ as $$
         'data', p.data_hora_geracao,
         'computador', p.computador,
         'setor', p.setor,
+        'auditadoPor', p.auditado_por,
         'pastaId', p.pasta_id,
         'pastaNome', p.pasta_nome,
         'aprovados', p.aprovados,
@@ -344,6 +353,8 @@ as $$
         case when p_ordem = 'computador_desc' then upper(p.computador) end desc nulls last,
         case when p_ordem = 'setor_asc' then upper(p.setor) end asc nulls last,
         case when p_ordem = 'setor_desc' then upper(p.setor) end desc nulls last,
+        case when p_ordem = 'auditado_asc' then upper(p.auditado_por) end asc nulls last,
+        case when p_ordem = 'auditado_desc' then upper(p.auditado_por) end desc nulls last,
         case when p_ordem = 'pasta_asc' then upper(p.pasta_nome) end asc nulls last,
         case when p_ordem = 'pasta_desc' then upper(p.pasta_nome) end desc nulls last,
         case when p_ordem = 'aprovados_asc' then p.aprovados end asc nulls last,
@@ -576,6 +587,7 @@ as $$
     'arquivo', a.arquivo,
     'computador', a.computador,
     'setor', a.setor,
+    'auditadoPor', a.auditado_por,
     'pasta', f.nome,
     'usuario', a.usuario_execucao,
     'elevada', a.execucao_elevada,
@@ -875,7 +887,7 @@ begin
   end if;
 
   insert into public.auditorias (
-    hash, arquivo, computador, setor, usuario_execucao, execucao_elevada,
+    hash, arquivo, computador, setor, auditado_por, usuario_execucao, execucao_elevada,
     data_hora_geracao, schema_version, relatorio, total_itens, aprovados,
     em_atencao, reprovados, informativos, enviado_por, pasta_id
   ) values (
@@ -883,6 +895,7 @@ begin
     payload ->> 'arquivo',
     coalesce(nullif(payload ->> 'computador', ''), 'NAO IDENTIFICADO'),
     payload ->> 'setor',
+    payload ->> 'auditadoPor',
     payload ->> 'usuarioExecucao',
     coalesce((payload ->> 'execucaoElevada')::boolean, false),
     nullif(payload ->> 'dataHoraGeracao', '')::timestamptz,

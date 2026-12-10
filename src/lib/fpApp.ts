@@ -136,6 +136,7 @@ export type AuditoriaLista = {
   data: string;
   computador: string;
   setor: string;
+  auditadoPor: string;
   pastaId: string;
   pastaNome: string;
   aprovados: number;
@@ -397,7 +398,7 @@ const reserva: FpApp = {
   onSyncProgress: () => {},
   onProgress: () => {},
   onFinished: () => {},
-  getInfo: async () => ({ version: '1.12.0', logo: '/logo-farma-ponte.png' })
+  getInfo: async () => ({ version: '1.12.1', logo: '/logo-farma-ponte.png' })
 };
 
 export function getFpApp(): FpApp {

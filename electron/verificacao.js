@@ -102,9 +102,19 @@ function comandoTarefa() {
   };
 }
 
+// O PowerShell entrega as datas como "/Date(1796997600000)/". Converte para
+// ISO, que a interface mostra no formato local.
+function dataTarefa(valor) {
+  const texto = String(valor ?? '').trim();
+  if (!texto) return '';
+  const achado = texto.match(/\/Date\((-?\d+)(?:[+-]\d{4})?\)\//);
+  if (!achado) return texto;
+  const data = new Date(Number(achado[1]));
+  return Number.isNaN(data.getTime()) ? '' : data.toISOString();
+}
+
 async function consultarTarefa() {
-  const comando = comandoTarefa();
-  const script = [
+  const comando = comandoTarefa();  const script = [
     "$ErrorActionPreference='SilentlyContinue'",
     "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
     `$t = Get-ScheduledTask -TaskName '${escaparPs(NOME_TAREFA)}'`,
@@ -125,8 +135,8 @@ async function consultarTarefa() {
   return {
     instalada: Boolean(dados?.instalada),
     estado: String(dados?.estado || ''),
-    proxima: dados?.proxima || '',
-    ultima: dados?.ultima || '',
+    proxima: dataTarefa(dados?.proxima),
+    ultima: dataTarefa(dados?.ultima),
     codigo: dados?.codigo ?? null,
     comando,
     saida: dados ? '' : texto.slice(0, 300),

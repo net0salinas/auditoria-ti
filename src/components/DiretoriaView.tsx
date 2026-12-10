@@ -24,33 +24,40 @@ export default function DiretoriaView({ pastas, offline }: Props) {
   const [mensagem, setMensagem] = useState('');
   const [gerando, setGerando] = useState<'pdf' | 'excel' | null>(null);
 
-  const filtros = useCallback(
-    (): FiltroPainel => ({
-      de: de || undefined,
-      ate: ate || undefined,
-      pastaId: pastaId || undefined,
-      pastaNome: pastas.find((item) => item.id === pastaId)?.nome
+  // Filtros que valem para a tela e para os arquivos exportados. Só mudam ao
+  // clicar em "Aplicar filtros", para o PDF e o Excel saírem iguais à tela.
+  const [aplicados, setAplicados] = useState({ de: '', ate: '', pastaId: '' });
+
+  const filtrosDe = useCallback(
+    (estado: { de: string; ate: string; pastaId: string }): FiltroPainel => ({
+      de: estado.de || undefined,
+      ate: estado.ate || undefined,
+      pastaId: estado.pastaId || undefined,
+      pastaNome: pastas.find((item) => item.id === estado.pastaId)?.nome
     }),
-    [de, ate, pastaId, pastas]
+    [pastas]
   );
 
-  const carregar = useCallback(async () => {
-    setCarregando(true);
-    setErro('');
-    try {
-      const resposta = await getFpApp().painelDiretoria(filtros());
-      if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível carregar o painel.');
-      setDados(resposta);
-    } catch (falha) {
-      setErro(falha instanceof Error ? falha.message : String(falha));
-    } finally {
-      setCarregando(false);
-    }
-  }, [filtros]);
+  const carregar = useCallback(
+    async (estado: { de: string; ate: string; pastaId: string }) => {
+      setCarregando(true);
+      setErro('');
+      try {
+        const resposta = await getFpApp().painelDiretoria(filtrosDe(estado));
+        if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível carregar o painel.');
+        setDados(resposta);
+      } catch (falha) {
+        setErro(falha instanceof Error ? falha.message : String(falha));
+      } finally {
+        setCarregando(false);
+      }
+    },
+    [filtrosDe]
+  );
 
   useEffect(() => {
-    void carregar();
-    // Primeira carga; os filtros são aplicados pelo botão.
+    void carregar({ de: '', ate: '', pastaId: '' });
+    // Primeira carga; os filtros seguintes são aplicados pelo botão.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -83,8 +90,8 @@ export default function DiretoriaView({ pastas, offline }: Props) {
     try {
       const resposta =
         tipo === 'pdf'
-          ? await getFpApp().painelPdf(filtros())
-          : await getFpApp().painelExcel(filtros());
+          ? await getFpApp().painelPdf(filtrosDe(aplicados))
+          : await getFpApp().painelExcel(filtrosDe(aplicados));
       if (!resposta.cancelado) setMensagem(resposta.message || '');
     } catch (falha) {
       setMensagem(falha instanceof Error ? falha.message : String(falha));
@@ -135,7 +142,15 @@ export default function DiretoriaView({ pastas, offline }: Props) {
               ))}
             </select>
           </div>
-          <button className="primary" onClick={() => void carregar()} disabled={carregando}>
+          <button
+            className="primary"
+            onClick={() => {
+              const estado = { de, ate, pastaId };
+              setAplicados(estado);
+              void carregar(estado);
+            }}
+            disabled={carregando}
+          >
             {carregando ? 'Buscando...' : 'Aplicar filtros'}
           </button>
           <span className="diretoria-espaco" />

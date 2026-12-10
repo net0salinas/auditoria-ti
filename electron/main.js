@@ -5,6 +5,7 @@ const path = require('path');
 const os = require('os');
 const { pathToFileURL } = require('url');
 const config = require('./config');
+const nuvem = require('./nuvem');
 const relatorio = require('./relatorio');
 const planilha = require('./planilha');
 const painelRelatorio = require('./painel-relatorio');
@@ -47,7 +48,7 @@ function registrarProtocoloUi() {
   });
 }
 function createWindow() {
-  win = new BrowserWindow({ width: 1180, height: 780, minWidth: 960, minHeight: 650, backgroundColor: '#f4f7fb', icon: resource('icon.ico'), title: 'Auditoria TI - Versão 1.12.0', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+  win = new BrowserWindow({ width: 1180, height: 780, minWidth: 960, minHeight: 650, backgroundColor: '#f4f7fb', icon: resource('icon.ico'), title: 'Auditoria TI - Versão 1.12.1', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
   win.webContents.session.webRequest.onHeadersReceived({ urls: ['app://*/*'] }, (details, callback) => {
     callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [CSP_NEXT] } });
   });
@@ -89,10 +90,19 @@ ipcMain.handle('start-audit', async (_e, sector) => {
   const safeSector = /^(?:[0-9]|1[01])$/.test(String(sector)) ? String(sector) : '0';
   // A pasta que contém o .exe é a raiz portátil (normalmente o pendrive).
   const root = portableRoot();
+  // Quem está logado no aplicativo é quem responde pela auditoria. O script
+  // grava esse nome no relatório; a conta do Windows que executa (elevada)
+  // continua registrada em separado.
+  const sessaoAtual = nuvem.situacao(config);
+  const auditor = String(sessaoAtual?.nome || sessaoAtual?.email || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, 120);
   const quoteWinArg = (value) => '"' + String(value).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1') + '"';
   const argumentLine = [
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', quoteWinArg(script),
-    '-SectorChoice', quoteWinArg(safeSector), '-OutputRoot', quoteWinArg(root)
+    '-SectorChoice', quoteWinArg(safeSector), '-OutputRoot', quoteWinArg(root),
+    '-AuditadoPor', quoteWinArg(auditor || 'Nao informado')
   ].join(' ');
   const quotePs = (value) => String(value).replace(/'/g, "''");
   const command = `$argsLine = '${quotePs(argumentLine)}'; $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argsLine -WindowStyle Normal -Wait -PassThru; exit $p.ExitCode`;
@@ -482,7 +492,6 @@ ipcMain.handle('repair-domain-trust', async () => {
 // lembrada por 7 dias e guardada criptografada na pasta do usuário (DPAPI).
 // Nenhuma senha é gravada.
 // ---------------------------------------------------------------------------
-const nuvem = require('./nuvem');
 let nuvemEnviando = false;
 
 const arquivoSessao = path.join(app.getPath('userData'), 'sessao.bin');
@@ -660,6 +669,20 @@ function arquivoUnico(dir, base, extensao) {
   return alvo;
 }
 
+// O caminho escolhido na janela de salvar pode já existir. Para não substituir
+// um arquivo por engano, grava ao lado com um sufixo (_2, _3...).
+function caminhoSemSubstituir(escolhido) {
+  const extensao = path.extname(escolhido);
+  const base = escolhido.slice(0, escolhido.length - extensao.length);
+  let alvo = escolhido;
+  let numero = 2;
+  while (fs.existsSync(alvo) && numero <= 999) {
+    alvo = `${base}_${numero}${extensao}`;
+    numero += 1;
+  }
+  return alvo;
+}
+
 function csvCampo(valor) {
   const texto = String(valor ?? '').replace(/\r?\n/g, ' ').trim();
   return `"${texto.replace(/"/g, '""')}"`;
@@ -719,7 +742,7 @@ function gravarAuditoria(auditoria, pastaDestino, formatos) {
   }
   if (formatos.includes('csv')) {
     const linhas = [
-      ['Data', 'Computador', 'Setor', 'Pasta', 'Categoria', 'Item', 'Status', 'Detalhes']
+      ['Data', 'Computador', 'Setor', 'Pasta', 'Categoria', 'Item', 'Status', 'Detalhes', 'Auditado por']
         .map(csvCampo)
         .join(';')
     ].concat(relatorio.linhasCsv(auditoria).map((linha) => linha.map(csvCampo).join(';')));
@@ -784,7 +807,7 @@ ipcMain.handle('auditorias-baixar', async (_evento, entrada, extras) => {
     const destino = escolhida.filePaths[0];
 
     const linhas = [
-      ['Data', 'Computador', 'Setor', 'Pasta', 'Categoria', 'Item', 'Status', 'Detalhes']
+      ['Data', 'Computador', 'Setor', 'Pasta', 'Categoria', 'Item', 'Status', 'Detalhes', 'Auditado por']
         .map(csvCampo)
         .join(';')
     ];
@@ -924,6 +947,7 @@ ipcMain.handle('auditorias-exportar', async (_evento, filtros) => {
         'Data',
         'Computador',
         'Setor',
+        'Auditado por',
         'Pasta',
         'Aprovados',
         'Atenção',
@@ -938,6 +962,7 @@ ipcMain.handle('auditorias-exportar', async (_evento, filtros) => {
         relatorio.partesData(item.data).legivel,
         item.computador,
         item.setor,
+        item.auditadoPor || 'não registrado',
         item.pastaNome || 'Sem pasta',
         item.aprovados,
         item.atencao,
@@ -947,12 +972,13 @@ ipcMain.handle('auditorias-exportar', async (_evento, filtros) => {
       ]);
     }
 
-    const gravado = planilha.escreverXlsx(escolha.filePath, [{ nome: 'Auditorias', linhas }]);
+    const destinoArquivo = caminhoSemSubstituir(escolha.filePath);
+    const gravado = planilha.escreverXlsx(destinoArquivo, [{ nome: 'Auditorias', linhas }]);
     return {
       ok: true,
       message: `Planilha salva com ${itens.length} auditoria(s)${
         total > itens.length ? ` (limite de ${itens.length} de ${total})` : ''
-      }.\n\n${gravado.arquivo}`,
+      }.${destinoArquivo !== escolha.filePath ? '\n\nJá existia um arquivo com o nome escolhido; a planilha foi salva sem substituí-lo.' : ''}\n\n${gravado.arquivo}`,
       exportadas: itens.length,
       arquivo: gravado.arquivo
     };
@@ -995,8 +1021,12 @@ ipcMain.handle('painel-pdf', async (_evento, filtros) => {
       gerado: new Date().toLocaleString('pt-BR'),
       versao: `Versão ${app.getVersion()}`
     });
-    const gravado = await pdf.gerarPdf(html, escolha.filePath);
-    return { ok: true, message: `PDF gerado.\n\n${gravado.arquivo}`, arquivo: gravado.arquivo };
+    const gravado = await pdf.gerarPdf(html, caminhoSemSubstituir(escolha.filePath));
+    return {
+      ok: true,
+      message: `PDF gerado.${gravado.arquivo !== escolha.filePath ? '\n\nJá existia um arquivo com o nome escolhido; o PDF foi salvo sem substituí-lo.' : ''}\n\n${gravado.arquivo}`,
+      arquivo: gravado.arquivo
+    };
   } catch (erro) {
     return { ok: false, message: `Falha ao gerar o PDF: ${erro.message}` };
   }
@@ -1075,10 +1105,14 @@ ipcMain.handle('painel-excel', async (_evento, filtros) => {
       }
     ];
 
-    const gravado = planilha.escreverXlsx(escolha.filePath, abas);
+    const gravado = planilha.escreverXlsx(caminhoSemSubstituir(escolha.filePath), abas);
     return {
       ok: true,
-      message: `Planilha salva com ${abas.length} aba(s).\n\n${gravado.arquivo}`,
+      message: `Planilha salva com ${abas.length} aba(s).${
+        gravado.arquivo !== escolha.filePath
+          ? '\n\nJá existia um arquivo com o nome escolhido; a planilha foi salva sem substituí-lo.'
+          : ''
+      }\n\n${gravado.arquivo}`,
       arquivo: gravado.arquivo
     };
   } catch (erro) {

@@ -149,7 +149,8 @@ export default function HistoricoView({
       setor: setor || undefined,
       pastaId: pastaId || undefined,
       computador: computador.trim() || undefined,
-      situacao: situacao || undefined
+      situacao: situacao || undefined,
+      ordem: ordem || undefined
     };
   }
 
@@ -467,6 +468,11 @@ export default function HistoricoView({
                   </button>
                 </th>
                 <th>
+                  <button className="th-ordem" onClick={() => ordenar('auditado')}>
+                    Auditado por{seta('auditado')}
+                  </button>
+                </th>
+                <th>
                   <button className="th-ordem" onClick={() => ordenar('pasta')}>
                     Pasta{seta('pasta')}
                   </button>
@@ -509,6 +515,9 @@ export default function HistoricoView({
                     <strong>{item.computador}</strong>
                   </td>
                   <td>{item.setor}</td>
+                  <td>
+                    {item.auditadoPor || <span className="muted">não registrado</span>}
+                  </td>
                   <td>{item.pastaNome || <span className="muted">Sem pasta</span>}</td>
                   <td>{item.aprovados}</td>
                   <td>{item.atencao}</td>
@@ -520,7 +529,7 @@ export default function HistoricoView({
               ))}
               {!carregando && !itens.length ? (
                 <tr>
-                  <td colSpan={9} className="empty-state">
+                  <td colSpan={10} className="empty-state">
                     Nenhuma auditoria encontrada com estes filtros.
                   </td>
                 </tr>

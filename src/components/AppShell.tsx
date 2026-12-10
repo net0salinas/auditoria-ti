@@ -629,7 +629,7 @@ export default function AppShell({
             Sair
           </button>
           <br />
-          <small>AUDITORIA TI · VERSÃO 1.12.0</small>
+          <small>AUDITORIA TI · VERSÃO 1.12.1</small>
         </div>
       </aside>
 
@@ -644,7 +644,7 @@ export default function AppShell({
             <span className="live">
               <i /> {conta.offline ? 'Sessão lembrada' : 'Local + nuvem'}
             </span>
-            <span className="version">VERSÃO 1.12.0</span>
+            <span className="version">VERSÃO 1.12.1</span>
           </div>
         </header>
 

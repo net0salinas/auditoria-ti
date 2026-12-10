@@ -5,7 +5,7 @@ Aplicativo portátil de auditoria de computadores. A interface foi convertida pa
 (PowerShell, pastas do Windows, relatórios e sincronização com a rede), sem perda
 de funcionalidades.
 
-- Versão: **1.12.0**
+- Versão: **1.12.1**
 - Plataforma: Windows 10/11 (interface Next.js). Para Windows 7/8/8.1 existe a
   versão com a interface original em `electron-win7/` — veja a seção específica.
 - Funciona a partir de um pendrive, sem instalação.
@@ -124,6 +124,11 @@ as funções `registrar_verificacao`/`listar_verificacoes`. A função
 `listar_auditorias` também mudou para aceitar ordenação e o filtro de situação.
 Rodar o arquivo inteiro é obrigatório: a versão antiga da função é removida
 antes de criar a nova, para o Supabase não ficar em dúvida sobre qual usar.
+
+A versão 1.12.1 acrescenta a coluna `auditado_por`, que guarda o usuário logado
+no aplicativo quando a auditoria foi iniciada. A conta do Windows que executou o
+script continua em `usuario_execucao`. Execute o arquivo novamente para criar a
+coluna e atualizar as funções de envio, listagem e download.
 
 ### 2. Definir o primeiro acesso total
 
@@ -381,7 +386,11 @@ o primeiro semestre de 2021.
 - **Situação:** Todas, Com itens reprovados, Sem itens reprovados ou Com itens
   em atenção.
 - **Exportar Excel:** gera um `.xlsx` real com todas as auditorias dos filtros
-  atuais (até 5.000 registros), não apenas a página visível.
+  atuais (até 5.000 registros), não apenas a página visível, na mesma ordem das
+  colunas escolhida na tela.
+- **Auditado por:** mostra o usuário que estava logado no aplicativo quando a
+  auditoria foi iniciada. As auditorias feitas antes da versão 1.12.1 aparecem
+  como "não registrado".
 - **Mover:** selecione uma ou mais auditorias e escolha a pasta de destino (ou
   "Sem pasta").
 - **Baixar relatórios:** escolha os formatos (HTML, JSON e, opcionalmente, CSV).
@@ -392,6 +401,10 @@ o primeiro semestre de 2021.
   consolidada `Auditorias_*.csv` na raiz da pasta escolhida. Nenhum arquivo
   existente é sobrescrito (usa sufixo _2, _3 quando necessário).
 - Limite de 200 auditorias por download.
+
+O relatório (HTML, JSON e CSV) traz o campo **Auditado por**, com o usuário
+logado no aplicativo no momento em que a auditoria foi iniciada, e a conta do
+Windows usada na execução em separado.
 
 ### Dashboard da diretoria
 

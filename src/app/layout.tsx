@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./ui.css";
 
 export const metadata: Metadata = {
-  title: "Auditoria TI - Versão 1.12.0",
+  title: "Auditoria TI - Versão 1.12.1",
   description: "Auditoria de computadores — aplicativo interno.",
 };
 

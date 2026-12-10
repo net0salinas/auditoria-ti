@@ -54,6 +54,7 @@ function documentoJson(auditoria) {
     DataHoraGeracao: auditoria?.data || '',
     Computador: auditoria?.computador || '',
     Setor: auditoria?.setor || '',
+    AuditadoPor: auditoria?.auditadoPor || '',
     UsuarioExecucao: auditoria?.usuario || '',
     ExecucaoElevada: Boolean(auditoria?.elevada),
     Resumo: {
@@ -102,7 +103,7 @@ const MODELO = `<!DOCTYPE html>
 :root{--bg:#f3f6fb;--panel:#fff;--ink:#172338;--muted:#64748b;--line:#e5eaf2;--blue:#2457c5;--green:#16845b;--red:#c43d4b;--amber:#a96b08;--slate:#526174}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",Arial,sans-serif}.wrap{max-width:1440px;margin:auto;padding:30px 24px 48px}
 header{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:22px}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px}h1{font-size:27px;margin:4px 0 3px} .sub{color:var(--muted)}
-.meta{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin:20px 0}.meta div,.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px}.meta div{padding:12px 14px}.meta small{display:block;color:var(--muted);font-size:11px}.meta strong{display:block;margin-top:3px;overflow-wrap:anywhere}
+.meta{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin:20px 0}.meta div,.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px}.meta div{padding:12px 14px}.meta small{display:block;color:var(--muted);font-size:11px}.meta small.meta-sub{font-size:10px;font-weight:400;margin-top:5px}.meta strong{display:block;margin-top:3px;overflow-wrap:anywhere}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.card{padding:17px}.card small{color:var(--muted);font-weight:600}.number{font-size:30px;font-weight:750;line-height:1.25;margin-top:6px}.card.approved{border-top:3px solid var(--green)}.card.failed{border-top:3px solid var(--red)}.card.attention{border-top:3px solid var(--amber)}.card.info{border-top:3px solid var(--slate)}
 .overview{display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:18px}.panel{padding:18px}.panel h2{font-size:16px;margin:0 0 12px}.scoreline{display:flex;align-items:baseline;gap:8px}.score{font-size:34px;font-weight:800}.track{height:9px;background:#e9eef6;border-radius:20px;overflow:hidden;margin:10px 0}.track span{display:block;height:100%;background:var(--green);width:0}.note{font-size:12px;color:var(--muted)}.category-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.category{background:#f7f9fc;border:1px solid var(--line);padding:10px;border-radius:9px}.category b{display:block;font-size:17px}.category span{font-size:12px;color:var(--muted)}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}.toolbar input,.toolbar select{background:white;border:1px solid #d6deea;border-radius:8px;padding:10px 12px;color:var(--ink);font:inherit}.toolbar input{flex:1;min-width:220px}.toolbar select{min-width:170px}
@@ -113,7 +114,7 @@ header{display:flex;justify-content:space-between;gap:20px;align-items:flex-star
 <body><main class="wrap">
 <header><div><div class="eyebrow">Farma Ponte · Tecnologia da Informação</div><h1>Relatório de auditoria</h1><div class="sub">Visão geral da conformidade e dos pontos que precisam de validação.</div></div><div class="sub">Gerado em <strong>__GENERATED__</strong></div></header>
 <section class="meta">
-<div><small>Equipamento</small><strong>__COMPUTER__</strong></div><div><small>Usuário da execução</small><strong>__USER__</strong></div><div><small>Sistema operacional</small><strong>__OS__</strong></div><div><small>Executado como administrador</small><strong>__ADMIN__</strong></div>
+<div><small>Equipamento</small><strong>__COMPUTER__</strong></div><div><small>Auditado por</small><strong>__AUDITOR__</strong><small class="meta-sub">Conta do Windows: __USER__</small></div><div><small>Sistema operacional</small><strong>__OS__</strong></div><div><small>Executado como administrador</small><strong>__ADMIN__</strong></div>
 </section>
 <section class="cards">
 <div class="card approved"><small>APROVADOS</small><div class="number" id="approved">0</div></div>
@@ -144,6 +145,13 @@ function render(){const q=document.getElementById('search').value.toLocaleLowerC
 ['search','status','category'].forEach(id=>document.getElementById(id).addEventListener(id==='search'?'input':'change',render));render();
 </script></body></html>`;
 
+// Troca os marcadores __NOME__ do modelo sem reinterpretar o texto inserido.
+function preencher(modelo, valores) {
+  return modelo.replace(/__([A-Z]+)__/g, (marcador, chave) =>
+    Object.prototype.hasOwnProperty.call(valores, chave) ? valores[chave] : marcador
+  );
+}
+
 function gerarHtml(auditoria) {
   const linhas = itensDe(auditoria).map((item) => {
     const status = statusDe(item);
@@ -162,12 +170,17 @@ function gerarHtml(auditoria) {
     .replace(/>/g, '\\u003e')
     .replace(/&/g, '\\u0026');
   const gerado = new Date().toLocaleString('pt-BR');
-  return MODELO.replace('__GENERATED__', escaparHtml(gerado))
-    .replace('__COMPUTER__', escaparHtml(auditoria?.computador || ''))
-    .replace('__USER__', escaparHtml(auditoria?.usuario || ''))
-    .replace('__OS__', 'não registrado')
-    .replace('__ADMIN__', auditoria?.elevada ? 'Sim' : 'Não')
-    .replace('__DATA__', dados);
+  // A troca com função evita que um valor contendo "$&", "$$" ou "$`" seja
+  // interpretado como padrão especial pelo replace e corrompa o relatório.
+  return preencher(MODELO, {
+    GENERATED: escaparHtml(gerado),
+    COMPUTER: escaparHtml(auditoria?.computador || ''),
+    AUDITOR: escaparHtml(auditoria?.auditadoPor || 'não registrado'),
+    USER: escaparHtml(auditoria?.usuario || 'não registrado'),
+    OS: 'não registrado',
+    ADMIN: auditoria?.elevada ? 'Sim' : 'Não',
+    DATA: dados
+  });
 }
 
 function linhasCsv(auditoria) {
@@ -179,7 +192,8 @@ function linhasCsv(auditoria) {
     item.categoria || '',
     item.item || '',
     statusDe(item),
-    item.detalhes || ''
+    item.detalhes || '',
+    auditoria?.auditadoPor || ''
   ]);
 }
 
