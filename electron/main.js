@@ -5,6 +5,10 @@ const path = require('path');
 const os = require('os');
 const { pathToFileURL } = require('url');
 const config = require('./config');
+const relatorio = require('./relatorio');
+const planilha = require('./planilha');
+const painelRelatorio = require('./painel-relatorio');
+const pdf = require('./pdf');
 let win;
 let auditProcess = null;
 const progressFile = path.join(app.getPath('temp'), 'FP_HARDWARE_AUDIT_PROGRESS.txt');
@@ -43,7 +47,7 @@ function registrarProtocoloUi() {
   });
 }
 function createWindow() {
-  win = new BrowserWindow({ width: 1180, height: 780, minWidth: 960, minHeight: 650, backgroundColor: '#f4f7fb', icon: resource('icon.ico'), title: 'Auditoria TI - Versão 1.11.0', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+  win = new BrowserWindow({ width: 1180, height: 780, minWidth: 960, minHeight: 650, backgroundColor: '#f4f7fb', icon: resource('icon.ico'), title: 'Auditoria TI - Versão 1.12.0', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
   win.webContents.session.webRequest.onHeadersReceived({ urls: ['app://*/*'] }, (details, callback) => {
     callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [CSP_NEXT] } });
   });
@@ -52,7 +56,26 @@ function createWindow() {
   else win.loadFile('index.html');
 }
 app.setAppUserModelId(config.appId);
-app.whenReady().then(() => { if (usarNextUi() && !devUrl) registrarProtocoloUi(); createWindow(); setInterval(() => { if (!win || win.isDestroyed()) return; try { const raw = fs.readFileSync(progressFile, 'utf8').trim(); const [pct, ...parts] = raw.split('|'); win.webContents.send('audit-progress', { percent: Number(pct) || 0, status: parts.join('|') || 'Executando auditoria...' }); } catch {} }, 700); });
+const modoVerificacao = process.argv.includes('--verificar-nuvem');
+app.whenReady().then(async () => {
+  if (modoVerificacao) {
+    // Execução sem janela, disparada pelo Agendador de Tarefas do Windows.
+    try {
+      const verificacao = require('./verificacao');
+      const resultado = await verificacao.executar(config);
+      console.log(resultado.message || (resultado.ok ? 'Verificação concluída.' : 'Falha na verificação.'));
+      app.exit(resultado.ok ? 0 : 1);
+    } catch (falha) {
+      console.error(falha.message);
+      app.exit(1);
+    }
+    return;
+  }
+
+  if (usarNextUi() && !devUrl) registrarProtocoloUi();
+  createWindow();
+  setInterval(() => { if (!win || win.isDestroyed()) return; try { const raw = fs.readFileSync(progressFile, 'utf8').trim(); const [pct, ...parts] = raw.split('|'); win.webContents.send('audit-progress', { percent: Number(pct) || 0, status: parts.join('|') || 'Executando auditoria...' }); } catch {} }, 700);
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 ipcMain.handle('start-audit', async (_e, sector) => {
   if (auditProcess) return { ok: false, message: 'Uma auditoria já está em execução.' };
@@ -675,7 +698,72 @@ ipcMain.handle('auditorias-mover', async (_evento, dados) => {
   }
 });
 
-ipcMain.handle('auditorias-baixar', async (_evento, ids) => {  if (!Array.isArray(ids) || !ids.length) {
+// Grava uma auditoria em HTML, JSON e/ou CSV. Nunca sobrescreve: se o nome já
+// existir, cria _2, _3...
+function gravarAuditoria(auditoria, pastaDestino, formatos) {
+  fs.mkdirSync(pastaDestino, { recursive: true });
+  const base = relatorio.nomeBase(auditoria);
+  let arquivos = 0;
+
+  if (formatos.includes('html')) {
+    fs.writeFileSync(arquivoUnico(pastaDestino, base, '.html'), relatorio.gerarHtml(auditoria), 'utf8');
+    arquivos += 1;
+  }
+  if (formatos.includes('json')) {
+    fs.writeFileSync(
+      arquivoUnico(pastaDestino, base, '.json'),
+      JSON.stringify(relatorio.documentoJson(auditoria), null, 2),
+      'utf8'
+    );
+    arquivos += 1;
+  }
+  if (formatos.includes('csv')) {
+    const linhas = [
+      ['Data', 'Computador', 'Setor', 'Pasta', 'Categoria', 'Item', 'Status', 'Detalhes']
+        .map(csvCampo)
+        .join(';')
+    ].concat(relatorio.linhasCsv(auditoria).map((linha) => linha.map(csvCampo).join(';')));
+    fs.writeFileSync(
+      arquivoUnico(pastaDestino, base, '.csv'),
+      '\uFEFF' + linhas.join('\r\n') + '\r\n',
+      'utf8'
+    );
+    arquivos += 1;
+  }
+  return arquivos;
+}
+
+function normalizarFormatos(valor) {
+  const permitidos = ['html', 'json', 'csv'];
+  const lista = Array.isArray(valor) ? valor.map((item) => String(item).toLowerCase()) : [];
+  const filtrados = permitidos.filter((formato) => lista.includes(formato));
+  return filtrados.length ? filtrados : ['html', 'json'];
+}
+
+async function indexarArquivos(raiz) {
+  const nomes = new Set();
+  const pilha = [raiz];
+  while (pilha.length) {
+    const atual = pilha.pop();
+    let entradas;
+    try {
+      entradas = await fs.promises.readdir(atual, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entrada of entradas) {
+      const completo = path.join(atual, entrada.name);
+      if (entrada.isDirectory()) pilha.push(completo);
+      else nomes.add(entrada.name.replace(/\.[^.]+$/, '').toLowerCase());
+    }
+  }
+  return nomes;
+}
+
+ipcMain.handle('auditorias-baixar', async (_evento, entrada, extras) => {
+  const ids = Array.isArray(entrada) ? entrada : entrada?.ids;
+  const formatos = normalizarFormatos(extras?.formatos ?? entrada?.formatos);
+  if (!Array.isArray(ids) || !ids.length) {
     return { ok: false, message: 'Selecione ao menos uma auditoria para baixar.' };
   }
   if (ids.length > 200) {
@@ -702,81 +790,46 @@ ipcMain.handle('auditorias-baixar', async (_evento, ids) => {  if (!Array.isArra
     ];
     let arquivos = 0;
 
+    // Agrupa por máquina: cada computador recebe a própria pasta. Quando há
+    // mais de uma auditoria da mesma máquina, cada uma fica em uma subpasta
+    // com a data e a hora.
+    const grupos = new Map();
     for (const auditoria of dados) {
-      const { dia, carimbo, legivel } = partesData(auditoria.data);
-      const setor = nomeSeguro(auditoria.setor || 'SEM SETOR').toUpperCase();
-      const pastaDestino = path.join(destino, setor, `${nomeSeguro(auditoria.computador)}_${dia}`);
-      fs.mkdirSync(pastaDestino, { recursive: true });
+      const chave = String(auditoria.computador || 'SEM COMPUTADOR').toUpperCase();
+      if (!grupos.has(chave)) grupos.set(chave, []);
+      grupos.get(chave).push(auditoria);
+    }
 
-      const itens = Array.isArray(auditoria.itens) ? auditoria.itens : [];
-      const contar = (status) =>
-        itens.filter((item) => String(item.status || '').toUpperCase() === status).length;
+    for (const [chave, lista] of grupos) {
+      const maquina = nomeSeguro(chave).toUpperCase();
+      for (const auditoria of lista) {
+        const { dia, hora, legivel } = relatorio.partesData(auditoria.data);
+        const pastaMaquina = path.join(destino, maquina);
+        const pastaDestino =
+          lista.length > 1 ? path.join(pastaMaquina, `${dia}_${hora}`) : pastaMaquina;
 
-      const documento = {
-        SchemaVersion: auditoria.schema || '1.0',
-        Relatorio: auditoria.relatorio || auditoria.computador,
-        DataHoraGeracao: auditoria.data,
-        Computador: auditoria.computador,
-        Setor: auditoria.setor,
-        UsuarioExecucao: auditoria.usuario,
-        ExecucaoElevada: Boolean(auditoria.elevada),
-        Resumo: {
-          Total: itens.length,
-          PorStatus: {
-            APROVADO: contar('APROVADO'),
-            INFORMATIVO: contar('INFORMATIVO'),
-            ATENCAO: contar('ATENCAO'),
-            REPROVADO: contar('REPROVADO')
-          }
-        },
-        Resultados: itens.map((item) => ({
-          DataHora: item.dataHora || auditoria.data,
-          Computador: auditoria.computador,
-          Setor: auditoria.setor,
-          UsuarioExecucao: auditoria.usuario,
-          Categoria: item.categoria,
-          Item: item.item,
-          Status: item.status,
-          Detalhes: item.detalhes
-        }))
-      };
+        arquivos += gravarAuditoria(auditoria, pastaDestino, formatos);
 
-      const base = `Auditoria_${nomeSeguro(auditoria.relatorio || auditoria.computador)}_${carimbo}`;
-      fs.writeFileSync(
-        arquivoUnico(pastaDestino, base, '.json'),
-        JSON.stringify(documento, null, 2),
-        'utf8'
-      );
-      arquivos += 1;
-
-      for (const item of itens) {
-        linhas.push(
-          [
-            legivel,
-            auditoria.computador,
-            auditoria.setor,
-            auditoria.pasta || 'Sem pasta',
-            item.categoria,
-            item.item,
-            item.status,
-            item.detalhes
-          ]
-            .map(csvCampo)
-            .join(';')
-        );
+        for (const linha of relatorio.linhasCsv(auditoria)) {
+          linhas.push([legivel, ...linha.slice(1)].map(csvCampo).join(';'));
+        }
       }
     }
 
-    const planilha = arquivoUnico(
+    const planilhaConsolidada = arquivoUnico(
       destino,
       `Auditorias_${partesData(new Date().toISOString()).carimbo}`,
       '.csv'
     );
-    fs.writeFileSync(planilha, '\uFEFF' + linhas.join('\r\n') + '\r\n', 'utf8');
+    fs.writeFileSync(planilhaConsolidada, '\uFEFF' + linhas.join('\r\n') + '\r\n', 'utf8');
 
     return {
       ok: true,
-      message: `Download concluído.\n\nAuditorias: ${dados.length}\nArquivos JSON: ${arquivos}\nPlanilha: ${path.basename(planilha)}\n\nDestino: ${destino}`,
+      message: `Download concluído.\n\nAuditorias: ${dados.length}\nMáquinas: ${grupos.size}\nFormatos: ${formatos.join(
+        ', '
+      ).toUpperCase()}\nArquivos gerados: ${arquivos}\nPlanilha consolidada: ${path.basename(
+        planilhaConsolidada
+      )}\n\nDestino: ${destino}`,
       baixadas: dados.length,
       arquivos,
       destino
@@ -816,6 +869,459 @@ ipcMain.handle('auditorias-excluir', async (_evento, ids) => {
     return { ok: false, message: erro.message };
   }
 });
+
+// ---------------------------------------------------------------------------
+// Exportação do histórico para Excel, painel da diretoria (PDF e Excel),
+// sincronização da nuvem para uma pasta e verificação diária.
+// ---------------------------------------------------------------------------
+async function buscarTodasAuditorias(filtros, limiteTotal = 5000) {
+  const itens = [];
+  let offset = 0;
+  let total = 0;
+  do {
+    const pagina = await nuvem.listarAuditorias(config, {
+      ...filtros,
+      limite: 200,
+      offset
+    });
+    total = pagina.total;
+    itens.push(...pagina.itens);
+    offset += pagina.itens.length;
+    if (!pagina.itens.length) break;
+  } while (offset < total && itens.length < limiteTotal);
+  return { itens: itens.slice(0, limiteTotal), total };
+}
+
+function filtrosLegiveis(filtros) {
+  const partes = [];
+  const de = filtros?.de ? new Date(`${filtros.de}T00:00:00`).toLocaleDateString('pt-BR') : '';
+  const ate = filtros?.ate ? new Date(`${filtros.ate}T00:00:00`).toLocaleDateString('pt-BR') : '';
+  if (de || ate) partes.push(`Período: ${de || 'início'} a ${ate || 'hoje'}`);
+  else partes.push('Período: todo o histórico');
+  partes.push(filtros?.pastaNome ? `Pasta: ${filtros.pastaNome}` : 'Todas as pastas');
+  return partes.join(' · ');
+}
+
+ipcMain.handle('auditorias-exportar', async (_evento, filtros) => {
+  try {
+    const { itens, total } = await buscarTodasAuditorias(filtros, 5000);
+    if (!itens.length) {
+      return { ok: false, message: 'Nenhuma auditoria encontrada com estes filtros.' };
+    }
+
+    const carimbo = partesData(new Date().toISOString()).carimbo;
+    const escolha = await dialog.showSaveDialog(win, {
+      title: 'Salvar planilha do histórico',
+      defaultPath: path.join(app.getPath('documents'), `Auditorias_${carimbo}.xlsx`),
+      filters: [{ name: 'Planilha do Excel', extensions: ['xlsx'] }]
+    });
+    if (escolha.canceled || !escolha.filePath) {
+      return { ok: true, cancelado: true, message: 'Exportação cancelada.' };
+    }
+
+    const linhas = [
+      [
+        'Data',
+        'Computador',
+        'Setor',
+        'Pasta',
+        'Aprovados',
+        'Atenção',
+        'Reprovados',
+        'Itens',
+        '% de aprovação'
+      ]
+    ];
+    for (const item of itens) {
+      const taxa = item.totalItens ? Math.round((item.aprovados / item.totalItens) * 1000) / 10 : 0;
+      linhas.push([
+        relatorio.partesData(item.data).legivel,
+        item.computador,
+        item.setor,
+        item.pastaNome || 'Sem pasta',
+        item.aprovados,
+        item.atencao,
+        item.reprovados,
+        item.totalItens,
+        taxa
+      ]);
+    }
+
+    const gravado = planilha.escreverXlsx(escolha.filePath, [{ nome: 'Auditorias', linhas }]);
+    return {
+      ok: true,
+      message: `Planilha salva com ${itens.length} auditoria(s)${
+        total > itens.length ? ` (limite de ${itens.length} de ${total})` : ''
+      }.\n\n${gravado.arquivo}`,
+      exportadas: itens.length,
+      arquivo: gravado.arquivo
+    };
+  } catch (erro) {
+    return { ok: false, message: `Falha ao exportar: ${erro.message}` };
+  }
+});
+
+ipcMain.handle('painel-diretoria', async (_evento, filtros) => {
+  try {
+    return await nuvem.painelDiretoria(config, filtros);
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+async function dadosDoPainel(filtros) {
+  const dados = await nuvem.painelDiretoria(config, filtros);
+  if (!dados.indicadores.auditadas) {
+    throw new Error('Nenhuma auditoria encontrada com estes filtros. A visão da diretoria usa somente os dados da nuvem.');
+  }
+  return dados;
+}
+
+ipcMain.handle('painel-pdf', async (_evento, filtros) => {
+  try {
+    const dados = await dadosDoPainel(filtros);
+    const carimbo = partesData(new Date().toISOString()).carimbo;
+    const escolha = await dialog.showSaveDialog(win, {
+      title: 'Salvar relatório da diretoria em PDF',
+      defaultPath: path.join(app.getPath('documents'), `Painel_Diretoria_${carimbo}.pdf`),
+      filters: [{ name: 'Documento PDF', extensions: ['pdf'] }]
+    });
+    if (escolha.canceled || !escolha.filePath) {
+      return { ok: true, cancelado: true, message: 'Geração do PDF cancelada.' };
+    }
+
+    const html = painelRelatorio.gerarHtml(dados, {
+      filtros: filtrosLegiveis(filtros),
+      gerado: new Date().toLocaleString('pt-BR'),
+      versao: `Versão ${app.getVersion()}`
+    });
+    const gravado = await pdf.gerarPdf(html, escolha.filePath);
+    return { ok: true, message: `PDF gerado.\n\n${gravado.arquivo}`, arquivo: gravado.arquivo };
+  } catch (erro) {
+    return { ok: false, message: `Falha ao gerar o PDF: ${erro.message}` };
+  }
+});
+
+ipcMain.handle('painel-excel', async (_evento, filtros) => {
+  try {
+    const dados = await dadosDoPainel(filtros);
+    const carimbo = partesData(new Date().toISOString()).carimbo;
+    const escolha = await dialog.showSaveDialog(win, {
+      title: 'Salvar painel da diretoria em Excel',
+      defaultPath: path.join(app.getPath('documents'), `Painel_Diretoria_${carimbo}.xlsx`),
+      filters: [{ name: 'Planilha do Excel', extensions: ['xlsx'] }]
+    });
+    if (escolha.canceled || !escolha.filePath) {
+      return { ok: true, cancelado: true, message: 'Exportação cancelada.' };
+    }
+
+    const indicadores = dados.indicadores;
+    const abas = [
+      {
+        nome: 'Indicadores',
+        linhas: [
+          ['Indicador', 'Valor', 'Observação'],
+          ['Máquinas auditadas', indicadores.auditadas, 'Computadores com auditoria no período'],
+          ['Máquinas aprovadas', indicadores.aprovadas, 'Nenhum item reprovado'],
+          ['Máquinas reprovadas', indicadores.reprovadas, 'Pelo menos um item reprovado'],
+          ['Aprovação (%)', indicadores.taxaAprovacao, 'Aprovadas ÷ auditadas'],
+          [
+            'Máquinas com itens em atenção',
+            indicadores.comAtencao,
+            'Aguardam análise do técnico; não entram no percentual'
+          ],
+          ['Filtros', filtrosLegiveis(filtros), ''],
+          ['Gerado em', new Date().toLocaleString('pt-BR'), '']
+        ]
+      },
+      {
+        nome: 'Aprovação por setor',
+        linhas: [
+          ['Setor', 'Máquinas', 'Aprovadas', 'Reprovadas', '% de aprovação'],
+          ...dados.porSetor.map((item) => [
+            item.setor,
+            item.maquinas,
+            item.aprovadas,
+            item.reprovadas,
+            item.taxa
+          ])
+        ]
+      },
+      {
+        nome: 'Maiores erros',
+        linhas: [
+          ['Erro encontrado', 'Máquinas afetadas', '% das máquinas', 'Setores'],
+          ...dados.topErros.map((item) => [
+            item.erro,
+            item.maquinas,
+            item.percentual,
+            item.setores.join(', ')
+          ])
+        ]
+      },
+      {
+        nome: 'Erros por setor',
+        linhas: [
+          ['Setor', 'Erro encontrado', 'Máquinas afetadas', '% das máquinas do setor'],
+          ...dados.errosPorSetor.map((item) => [item.setor, item.erro, item.maquinas, item.percentual])
+        ]
+      },
+      {
+        nome: 'Evolução mensal',
+        linhas: [
+          ['Mês', 'Máquinas', 'Aprovadas', '% de aprovação'],
+          ...dados.porMes.map((item) => [item.mes, item.maquinas, item.aprovadas, item.taxa])
+        ]
+      }
+    ];
+
+    const gravado = planilha.escreverXlsx(escolha.filePath, abas);
+    return {
+      ok: true,
+      message: `Planilha salva com ${abas.length} aba(s).\n\n${gravado.arquivo}`,
+      arquivo: gravado.arquivo
+    };
+  } catch (erro) {
+    return { ok: false, message: `Falha ao exportar: ${erro.message}` };
+  }
+});
+
+// Sincroniza da nuvem para uma pasta: grava somente o que ainda não existe.
+// Nada é sobrescrito nem apagado.
+ipcMain.handle('nuvem-sincronizar', async () => {
+  if (!nuvem.configurada(config)) {
+    return {
+      ok: false,
+      message: 'Nuvem não configurada. Preencha "supabase.url" e "supabase.chave" em resources/config.json.'
+    };
+  }
+  try {
+    const { itens, total } = await buscarTodasAuditorias({}, 5000);
+    if (!itens.length) {
+      return { ok: false, message: 'Nenhuma auditoria encontrada na nuvem.' };
+    }
+
+    const escolhida = await dialog.showOpenDialog(win, {
+      title: 'Pasta da rede que será comparada com a nuvem',
+      defaultPath: AUDIT_NETWORK_PATH,
+      buttonLabel: 'Comparar esta pasta',
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (escolhida.canceled || !escolhida.filePaths[0]) {
+      return { ok: true, cancelado: true, message: 'Sincronização cancelada. Nenhum arquivo foi gravado.' };
+    }
+    const destino = escolhida.filePaths[0];
+
+    let existentes;
+    try {
+      existentes = await indexarArquivos(destino);
+    } catch (erro) {
+      return {
+        ok: false,
+        message: `Não foi possível ler a pasta escolhida:\n${destino}\n\n${accessHint}\nDetalhe: ${
+          erro.code || erro.message
+        }`
+      };
+    }
+
+    const novas = itens.filter(
+      (item) =>
+        !existentes.has(
+          relatorio
+            .nomeBase({ computador: item.computador, data: item.data })
+            .toLowerCase()
+        )
+    );
+    const jaExistem = itens.length - novas.length;
+
+    if (!novas.length) {
+      return {
+        ok: true,
+        message: `Nada a baixar: as ${itens.length} auditoria(s) da nuvem já estão em\n${destino}`,
+        novas: 0,
+        existentes: jaExistem
+      };
+    }
+
+    const confirmacao = await dialog.showMessageBox(win, {
+      type: 'question',
+      buttons: ['Baixar', 'Cancelar'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+      title: 'Baixar da nuvem para a pasta',
+      message: `${novas.length} auditoria(s) nova(s) serão gravadas em HTML, JSON e CSV.`,
+      detail: `Destino: ${destino}\n\nJá existem na pasta (serão ignoradas): ${jaExistem}\nNenhum arquivo será substituído ou apagado.\nEstrutura: SETOR\\COMPUTADOR_DATA.`
+    });
+    if (confirmacao.response !== 0) {
+      return { ok: true, cancelado: true, message: 'Sincronização cancelada. Nenhum arquivo foi gravado.' };
+    }
+
+    const enviarProgresso = (dados) => {
+      if (win && !win.isDestroyed()) win.webContents.send('sync-cloud-progress', dados);
+    };
+
+    let gravadas = 0;
+    let arquivos = 0;
+    let processadas = 0;
+    const falhas = [];
+    const formatos = ['html', 'json', 'csv'];
+    const totalNovas = novas.length;
+
+    for (let inicio = 0; inicio < totalNovas; inicio += 100) {
+      const lote = novas.slice(inicio, inicio + 100);
+      let detalhes = [];
+      try {
+        detalhes = await nuvem.baixarAuditorias(
+          config,
+          lote.map((item) => item.id)
+        );
+      } catch (erro) {
+        falhas.push({ computador: `lote ${inicio / 100 + 1}`, mensagem: erro.message });
+        continue;
+      }
+
+      for (const auditoria of detalhes) {
+        try {
+          const { dia } = relatorio.partesData(auditoria.data);
+          const setor = nomeSeguro(auditoria.setor || 'SEM SETOR').toUpperCase();
+          const pastaDestino = path.join(
+            destino,
+            setor,
+            `${nomeSeguro(auditoria.computador)}_${dia}`
+          );
+          arquivos += gravarAuditoria(auditoria, pastaDestino, formatos);
+          gravadas += 1;
+        } catch (erro) {
+          falhas.push({ computador: auditoria.computador, mensagem: erro.message });
+        }
+        processadas += 1;
+        enviarProgresso({
+          feitos: processadas,
+          total: totalNovas,
+          arquivos,
+          computador: auditoria.computador
+        });
+      }
+    }
+
+    let message = `Sincronização concluída.\n\nBaixadas da nuvem: ${gravadas}\nJá existiam na pasta: ${jaExistem}\nFalhas: ${falhas.length}\nArquivos gerados: ${arquivos}\nDestino: ${destino}`;
+    if (total > itens.length) {
+      message += `\n\nAtenção: a nuvem tem ${total} auditoria(s); foram consideradas as ${itens.length} mais recentes.`;
+    }
+    if (falhas.length) {
+      message +=
+        '\n\nPrimeiras falhas:\n' +
+        falhas
+          .slice(0, 5)
+          .map((falha) => `${falha.computador}: ${falha.mensagem}`)
+          .join('\n');
+    }
+
+    return {
+      ok: falhas.length === 0,
+      message,
+      novas: gravadas,
+      existentes: jaExistem,
+      arquivos,
+      falhas: falhas.length
+    };
+  } catch (erro) {
+    return { ok: false, message: `Falha na sincronização: ${erro.message}` };
+  }
+});
+
+function exigirAcessoTotal() {
+  const situacao = nuvem.situacao(config);
+  if (situacao.papel !== 'total') {
+    throw new Error('Somente o acesso total pode gerenciar a verificação diária.');
+  }
+}
+
+ipcMain.handle('verificacao-status', async () => {
+  try {
+    const verificacao = require('./verificacao');
+    const local = await verificacao.status();
+    let infoNuvem = { ok: false, registros: [], message: '' };
+    if (nuvem.configurada(config)) {
+      try {
+        infoNuvem = { ok: true, registros: await nuvem.listarVerificacoes(config, 20), message: '' };
+      } catch (erro) {
+        infoNuvem = { ok: false, registros: [], message: erro.message };
+      }
+    }
+    return { ok: true, ...local, nuvem: infoNuvem };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('verificacao-instalar', async (_evento, dados) => {
+  try {
+    exigirAcessoTotal();
+    const verificacao = require('./verificacao');
+
+    let outras = [];
+    try {
+      const registros = await nuvem.listarVerificacoes(config, 50);
+      const atual = os.hostname().toUpperCase();
+      outras = [...new Set(registros.map((item) => item.computador.toUpperCase()))].filter(
+        (nome) => nome && nome !== atual
+      );
+    } catch {}
+
+    if (outras.length) {
+      const confirmacao = await dialog.showMessageBox(win, {
+        type: 'warning',
+        buttons: ['Instalar mesmo assim', 'Cancelar'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: 'Verificação já registrada em outro computador',
+        message: `Já existem verificações registradas em: ${outras.join(', ')}.`,
+        detail:
+          'O ideal é manter uma única rotina ativa. Se este é o computador escolhido para ficar ligado todos os dias, remova a rotina do outro computador depois.'
+      });
+      if (confirmacao.response !== 0) {
+        return { ok: true, cancelado: true, message: 'Instalação cancelada. Nada foi alterado.' };
+      }
+    }
+
+    const resultado = await verificacao.instalar({ ...dados, config });
+    return {
+      ok: true,
+      message: `Verificação diária instalada neste computador.\n\nPrimeira consulta registrada: ${
+        resultado.primeiro?.totalAuditorias ?? 0
+      } auditoria(s) no banco.\nHorário: todos os dias às ${'09:00'} (ou ao ligar, se o horário passar).`,
+      tarefa: resultado.tarefa
+    };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('verificacao-executar', async () => {
+  try {
+    exigirAcessoTotal();
+    const verificacao = require('./verificacao');
+    const resultado = await verificacao.executar(config);
+    return { ok: resultado.ok, message: resultado.message, ultima: resultado };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('verificacao-remover', async () => {
+  try {
+    exigirAcessoTotal();
+    const verificacao = require('./verificacao');
+    const tarefa = await verificacao.remover();
+    return { ok: true, message: 'Verificação diária removida deste computador.', tarefa };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
 
 // ---------------------------------------------------------------------------
 // Importação de relatórios antigos: lê uma pasta e envia para a nuvem.

@@ -121,6 +121,48 @@ global.fetch = async (url, opcoes = {}) => {
 
   if (url.endsWith('/rest/v1/rpc/excluir_auditorias')) return responder(2);
 
+  if (url.endsWith('/rest/v1/rpc/painel_diretoria')) {
+    return responder({
+      gerado: '2026-12-10T12:00:00Z',
+      indicadores: {
+        auditadas: 3,
+        aprovadas: 2,
+        reprovadas: 1,
+        comAtencao: 1,
+        taxaAprovacao: 66.7
+      },
+      porSetor: [
+        { setor: 'TI', maquinas: 2, aprovadas: 1, reprovadas: 1, taxa: 50 },
+        { setor: 'RH', maquinas: 1, aprovadas: 1, reprovadas: 0, taxa: 100 }
+      ],
+      porMes: [
+        { mes: '2026-11', maquinas: 1, aprovadas: 1, taxa: 100 },
+        { mes: '2026-12', maquinas: 2, aprovadas: 1, taxa: 50 }
+      ],
+      topErros: [
+        { erro: 'Antivírus', maquinas: 1, percentual: 33.3, setores: ['TI'] }
+      ],
+      errosPorSetor: [
+        { setor: 'TI', erro: 'Antivírus', maquinas: 1, percentual: 50 }
+      ]
+    });
+  }
+
+  if (url.endsWith('/rest/v1/rpc/registrar_verificacao')) {
+    return responder({
+      id: 10,
+      executadoEm: '2026-12-10T12:00:00Z',
+      totalAuditorias: 42
+    });
+  }
+
+  if (url.endsWith('/rest/v1/rpc/listar_verificacoes')) {
+    return responder([
+      { computador: 'FP-TI-01', executadoEm: '2026-12-10T12:00:00Z', totalAuditorias: 42 },
+      { computador: 'FP-TI-02', executadoEm: '2026-12-09T12:00:00Z', totalAuditorias: 41 }
+    ]);
+  }
+
   if (url.endsWith('/rest/v1/rpc/baixar_auditorias')) {
     return responder([
       {
@@ -318,8 +360,21 @@ async function principal() {
     p_pasta: null,
     p_computador: null,
     p_limite: 50,
-    p_offset: 0
+    p_offset: 0,
+    p_ordem: null,
+    p_situacao: null
   });
+
+  const listada = await nuvem.listarAuditorias(config, {
+    ordem: 'computador_desc',
+    situacao: 'com_reprovados',
+    limite: 50,
+    offset: 0
+  });
+  assert.strictEqual(listada.total, 2);
+  const pedidoOrdenado = chamadas.filter((c) => c.url.endsWith('/rpc/listar_auditorias')).at(-1);
+  assert.strictEqual(pedidoOrdenado.corpo.p_ordem, 'computador_desc');
+  assert.strictEqual(pedidoOrdenado.corpo.p_situacao, 'com_reprovados');
 
   const movidas = await nuvem.moverAuditorias(config, ['aud-1', 'aud-2'], 'pasta-1');
   assert.strictEqual(movidas, 2);
@@ -336,6 +391,51 @@ async function principal() {
   assert.strictEqual(excluidas, 2);
   const pedidoExcluir = chamadas.filter((c) => c.url.endsWith('/rpc/excluir_auditorias')).at(-1);
   assert.deepStrictEqual(pedidoExcluir.corpo, { p_ids: ['aud-1', 'aud-2'] });
+
+  // 4d. Visão da diretoria: contagem por máquina.
+  const painel = await nuvem.painelDiretoria(config, {
+    de: '2026-11-01',
+    ate: '2026-12-31',
+    pastaId: 'pasta-1'
+  });
+  assert.strictEqual(painel.indicadores.auditadas, 3);
+  assert.strictEqual(painel.indicadores.aprovadas, 2);
+  assert.strictEqual(painel.indicadores.taxaAprovacao, 66.7);
+  assert.strictEqual(painel.porSetor[0].setor, 'TI');
+  assert.strictEqual(painel.topErros[0].erro, 'Antivírus');
+  assert.deepStrictEqual(painel.topErros[0].setores, ['TI']);
+  const pedidoPainel = chamadas.filter((c) => c.url.endsWith('/rpc/painel_diretoria')).at(-1);
+  assert.deepStrictEqual(pedidoPainel.corpo, {
+    p_de: '2026-11-01',
+    p_ate: '2026-12-31',
+    p_pasta: 'pasta-1'
+  });
+
+  // 4e. Verificação diária: registro na sessão atual e com conta de serviço.
+  const verificacao = await nuvem.registrarVerificacao(config, 'FP-TI-01');
+  assert.strictEqual(verificacao.totalAuditorias, 42);
+  const pedidoVerificacao = chamadas.filter((c) => c.url.endsWith('/rpc/registrar_verificacao')).at(-1);
+  assert.deepStrictEqual(pedidoVerificacao.corpo, { p_computador: 'FP-TI-01' });
+
+  const verificacoes = await nuvem.listarVerificacoes(config, 5);
+  assert.strictEqual(verificacoes.length, 2);
+  assert.strictEqual(verificacoes[0].computador, 'FP-TI-01');
+  const pedidoListaVerificacoes = chamadas
+    .filter((c) => c.url.endsWith('/rpc/listar_verificacoes'))
+    .at(-1);
+  assert.deepStrictEqual(pedidoListaVerificacoes.corpo, { p_limite: 5 });
+
+  const comServico = await nuvem.registrarVerificacaoComCredenciais(
+    config,
+    'ti.servico',
+    'senha12345',
+    'FP-TI-01'
+  );
+  assert.strictEqual(comServico.id, 10);
+  const loginServico = chamadas.filter((c) => c.url.includes('grant_type=password')).at(-1);
+  assert.strictEqual(loginServico.corpo.email, 'ti.servico@auditoria.local');
+  const pedidoServico = chamadas.filter((c) => c.url.endsWith('/rpc/registrar_verificacao')).at(-1);
+  assert.strictEqual(pedidoServico.headers.Authorization, 'Bearer token-de-teste');
 
   // 5. Dashboard.
   const dashboard = await nuvem.dashboard(config, 'pasta-1');

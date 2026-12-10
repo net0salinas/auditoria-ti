@@ -48,6 +48,8 @@ export default function HistoricoView({
   const [setor, setSetor] = useState('');
   const [pastaId, setPastaId] = useState('');
   const [computador, setComputador] = useState('');
+  const [situacao, setSituacao] = useState('');
+  const [ordem, setOrdem] = useState('');
 
   const [itens, setItens] = useState<AuditoriaLista[]>([]);
   const [total, setTotal] = useState(0);
@@ -57,6 +59,8 @@ export default function HistoricoView({
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [pastaDestino, setPastaDestino] = useState('');
   const [baixando, setBaixando] = useState(false);
+  const [exportando, setExportando] = useState(false);
+  const [formatos, setFormatos] = useState<string[]>(['html', 'json']);
 
   // Importação de pasta antiga
   const [previa, setPrevia] = useState<PreviaImportacao | null>(null);
@@ -66,7 +70,11 @@ export default function HistoricoView({
   const [importandoAgora, setImportandoAgora] = useState(false);
 
   const buscar = useCallback(
-    async (offset = 0, acumular = false) => {
+    async (
+      offset = 0,
+      acumular = false,
+      extra?: { ordem?: string; situacao?: string }
+    ) => {
       setCarregando(true);
       setErro('');
       try {
@@ -76,6 +84,8 @@ export default function HistoricoView({
           setor: setor || undefined,
           pastaId: pastaId || undefined,
           computador: computador.trim() || undefined,
+          situacao: (extra?.situacao ?? situacao) || undefined,
+          ordem: (extra?.ordem ?? ordem) || undefined,
           limite: LIMITE,
           offset
         });
@@ -90,7 +100,7 @@ export default function HistoricoView({
         setCarregando(false);
       }
     },
-    [de, ate, setor, pastaId, computador]
+    [de, ate, setor, pastaId, computador, situacao, ordem]
   );
 
   useEffect(() => {
@@ -107,6 +117,40 @@ export default function HistoricoView({
 
   function alternarTodos() {
     setSelecionados((atuais) => (atuais.length === itens.length ? [] : itens.map((item) => item.id)));
+  }
+
+  function ordenar(campo: string) {
+    const numerico = ['aprovados', 'atencao', 'reprovados', 'itens'].includes(campo);
+    const atual = ordem.startsWith(`${campo}_`) ? ordem : '';
+    let proxima = '';
+    if (!atual) proxima = `${campo}_${numerico ? 'desc' : 'asc'}`;
+    else if (atual.endsWith('_asc')) proxima = `${campo}_desc`;
+    else proxima = '';
+    setOrdem(proxima);
+    void buscar(0, false, { ordem: proxima });
+  }
+
+  function seta(campo: string) {
+    if (ordem === `${campo}_asc`) return ' ▲';
+    if (ordem === `${campo}_desc`) return ' ▼';
+    return '';
+  }
+
+  function alternarFormato(formato: string) {
+    setFormatos((atuais) =>
+      atuais.includes(formato) ? atuais.filter((item) => item !== formato) : [...atuais, formato]
+    );
+  }
+
+  function filtrosAtuais() {
+    return {
+      de: de || undefined,
+      ate: ate || undefined,
+      setor: setor || undefined,
+      pastaId: pastaId || undefined,
+      computador: computador.trim() || undefined,
+      situacao: situacao || undefined
+    };
   }
 
   async function mover() {
@@ -129,6 +173,10 @@ export default function HistoricoView({
 
   async function baixar() {
     if (!selecionados.length) return;
+    if (!formatos.length) {
+      setMensagem('Escolha ao menos um formato: HTML, JSON ou CSV.');
+      return;
+    }
     if (selecionados.length > 200) {
       setMensagem('Selecione no máximo 200 auditorias por download. Use os filtros para reduzir.');
       return;
@@ -136,12 +184,25 @@ export default function HistoricoView({
     setBaixando(true);
     setMensagem('');
     try {
-      const resposta = await getFpApp().auditoriasBaixar(selecionados);
+      const resposta = await getFpApp().auditoriasBaixar(selecionados, { formatos });
       setMensagem(resposta.message || '');
     } catch (falha) {
       setMensagem(falha instanceof Error ? falha.message : String(falha));
     } finally {
       setBaixando(false);
+    }
+  }
+
+  async function exportarExcel() {
+    setExportando(true);
+    setMensagem('');
+    try {
+      const resposta = await getFpApp().auditoriasExportar(filtrosAtuais());
+      if (!resposta.cancelado) setMensagem(resposta.message || '');
+    } catch (falha) {
+      setMensagem(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setExportando(false);
     }
   }
 
@@ -232,7 +293,7 @@ export default function HistoricoView({
           <h2>Histórico de auditorias</h2>
           <p>
             Consulte auditorias de qualquer período, mova para uma pasta e baixe os relatórios em
-            JSON e planilha.
+            HTML, JSON, CSV e planilha.
           </p>
         </div>
       </div>
@@ -289,6 +350,19 @@ export default function HistoricoView({
               }}
             />
           </div>
+          <div className="campo">
+            <label htmlFor="hist-situacao">Situação</label>
+            <select
+              id="hist-situacao"
+              value={situacao}
+              onChange={(e) => setSituacao(e.target.value)}
+            >
+              <option value="">Todas</option>
+              <option value="com_reprovados">Com itens reprovados</option>
+              <option value="sem_reprovados">Sem itens reprovados</option>
+              <option value="com_atencao">Com itens em atenção</option>
+            </select>
+          </div>
           <button className="primary" onClick={() => void buscar(0)} disabled={carregando}>
             {carregando ? 'Buscando...' : 'Filtrar'}
           </button>
@@ -314,12 +388,37 @@ export default function HistoricoView({
           <button className="mini-btn" onClick={() => void mover()} disabled={!selecionados.length}>
             Mover
           </button>
+          <span className="formatos-escolha">
+            <span className="muted">Formatos</span>
+            {[
+              ['html', 'HTML'],
+              ['json', 'JSON'],
+              ['csv', 'CSV']
+            ].map(([valor, rotulo]) => (
+              <label className="formato-item" key={valor}>
+                <input
+                  type="checkbox"
+                  checked={formatos.includes(valor)}
+                  onChange={() => alternarFormato(valor)}
+                />
+                {rotulo}
+              </label>
+            ))}
+          </span>
           <button
             className="mini-btn"
             onClick={() => void baixar()}
             disabled={!selecionados.length || baixando}
           >
             {baixando ? 'Baixando...' : 'Baixar relatórios'}
+          </button>
+          <button
+            className="mini-btn"
+            onClick={() => void exportarExcel()}
+            disabled={exportando || carregando}
+            title="Exporta todas as auditorias dos filtros atuais para o Excel"
+          >
+            {exportando ? 'Exportando...' : 'Exportar Excel'}
           </button>
           {conta.papel === 'total' ? (
             <button
@@ -352,14 +451,46 @@ export default function HistoricoView({
                     aria-label="Selecionar todos os resultados"
                   />
                 </th>
-                <th>Data</th>
-                <th>Computador</th>
-                <th>Setor</th>
-                <th>Pasta</th>
-                <th>Aprovados</th>
-                <th>Atenção</th>
-                <th>Reprovados</th>
-                <th>Itens</th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('data')}>
+                    Data{seta('data')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('computador')}>
+                    Computador{seta('computador')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('setor')}>
+                    Setor{seta('setor')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('pasta')}>
+                    Pasta{seta('pasta')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('aprovados')}>
+                    Aprovados{seta('aprovados')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('atencao')}>
+                    Atenção{seta('atencao')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('reprovados')}>
+                    Reprovados{seta('reprovados')}
+                  </button>
+                </th>
+                <th>
+                  <button className="th-ordem" onClick={() => ordenar('itens')}>
+                    Itens{seta('itens')}
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>

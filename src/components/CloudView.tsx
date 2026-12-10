@@ -1,7 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { getFpApp, type Conta, type Pasta, type ProgressoNuvem } from '@/lib/fpApp';
+import { useEffect, useState } from 'react';
+import {
+  getFpApp,
+  type Conta,
+  type Pasta,
+  type ProgressoNuvem,
+  type ProgressoSincronizacaoNuvem,
+  type StatusVerificacao
+} from '@/lib/fpApp';
+import { formatDate } from '@/lib/format';
 
 const NOMES_PAPEL: Record<string, string> = {
   tecnico: 'Técnico',
@@ -17,6 +25,7 @@ type Props = {
   resultado: string;
   onEnviar: (pastaId: string) => void;
   onAtualizarPastas: () => Promise<void>;
+  syncProgresso: ProgressoSincronizacaoNuvem | null;
 };
 
 export default function CloudView({
@@ -26,9 +35,11 @@ export default function CloudView({
   progresso,
   resultado,
   onEnviar,
-  onAtualizarPastas
+  onAtualizarPastas,
+  syncProgresso
 }: Props) {
   const podeGerenciar = conta.papel === 'admin' || conta.papel === 'total';
+  const podeVerificacao = conta.papel === 'total';
 
   const [escolhendo, setEscolhendo] = useState(false);
   const [pastaSelecionada, setPastaSelecionada] = useState('');
@@ -38,6 +49,32 @@ export default function CloudView({
   const [editandoId, setEditandoId] = useState('');
   const [nomeEdicao, setNomeEdicao] = useState('');
   const [mensagemPasta, setMensagemPasta] = useState('');
+
+  const [baixando, setBaixando] = useState(false);
+  const [mensagemSync, setMensagemSync] = useState('');
+
+  const [statusVerif, setStatusVerif] = useState<StatusVerificacao | null>(null);
+  const [carregandoVerif, setCarregandoVerif] = useState(false);
+  const [loginServico, setLoginServico] = useState('');
+  const [senhaServico, setSenhaServico] = useState('');
+  const [mensagemVerif, setMensagemVerif] = useState('');
+  const [acaoVerif, setAcaoVerif] = useState<'instalar' | 'executar' | 'remover' | null>(null);
+
+  async function carregarVerificacao() {
+    setCarregandoVerif(true);
+    try {
+      const resposta = await getFpApp().verificacaoStatus();
+      if (resposta.ok) setStatusVerif(resposta);
+    } catch {
+      // Sem conexão: o painel continua com o último estado conhecido.
+    } finally {
+      setCarregandoVerif(false);
+    }
+  }
+
+  useEffect(() => {
+    void carregarVerificacao();
+  }, []);
 
   const percentual = progresso
     ? Math.round((progresso.feitos / Math.max(1, progresso.total)) * 100)
@@ -93,6 +130,71 @@ export default function CloudView({
     if (pastaSelecionada === pasta.id) setPastaSelecionada('');
     setMensagemPasta('Pasta excluída.');
     await onAtualizarPastas();
+  }
+
+  async function sincronizarNuvem() {
+    setBaixando(true);
+    setMensagemSync('');
+    try {
+      const resposta = await getFpApp().nuvemSincronizar();
+      setMensagemSync(resposta.message || '');
+    } catch (falha) {
+      setMensagemSync(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setBaixando(false);
+    }
+  }
+
+  async function instalarVerificacao() {
+    setAcaoVerif('instalar');
+    setMensagemVerif('');
+    try {
+      const resposta = await getFpApp().verificacaoInstalar({
+        login: loginServico,
+        senha: senhaServico
+      });
+      setMensagemVerif(resposta.message || '');
+      if (resposta.ok) {
+        setSenhaServico('');
+        await carregarVerificacao();
+      }
+    } catch (falha) {
+      setMensagemVerif(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setAcaoVerif(null);
+    }
+  }
+
+  async function executarVerificacao() {
+    setAcaoVerif('executar');
+    setMensagemVerif('');
+    try {
+      const resposta = await getFpApp().verificacaoExecutar();
+      setMensagemVerif(resposta.message || '');
+      await carregarVerificacao();
+    } catch (falha) {
+      setMensagemVerif(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setAcaoVerif(null);
+    }
+  }
+
+  async function removerVerificacao() {
+    const confirmado = confirm(
+      'Remover a verificação diária deste computador?\n\nA tarefa agendada será apagada e a conta de serviço salva será descartada. As auditorias não são afetadas.'
+    );
+    if (!confirmado) return;
+    setAcaoVerif('remover');
+    setMensagemVerif('');
+    try {
+      const resposta = await getFpApp().verificacaoRemover();
+      setMensagemVerif(resposta.message || '');
+      await carregarVerificacao();
+    } catch (falha) {
+      setMensagemVerif(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setAcaoVerif(null);
+    }
   }
 
   return (
@@ -334,6 +436,204 @@ export default function CloudView({
             {mensagemPasta}
           </p>
         ) : null}
+      </div>
+
+      <div className="panel" style={{ marginTop: '18px' }}>
+        <div className="panel-head">
+          <div>
+            <h2>Sincronizar da nuvem para a pasta</h2>
+            <p>
+              Compara as auditorias da nuvem com uma pasta da rede e grava somente o que ainda não
+              existe.
+            </p>
+          </div>
+          <span className="status-pill">{baixando ? 'COMPARANDO' : 'SEM SOBRESCREVER'}</span>
+        </div>
+
+        <div className="cloud-actions">
+          <button
+            className="primary"
+            onClick={() => void sincronizarNuvem()}
+            disabled={baixando || Boolean(conta.offline)}
+          >
+            {baixando ? 'Trabalhando...' : 'Baixar da nuvem para uma pasta'}
+          </button>
+          <span className="muted">
+            Grava HTML, JSON e CSV em SETOR\COMPUTADOR_DATA. Nenhum arquivo é substituído ou
+            apagado.
+          </span>
+        </div>
+
+        {syncProgresso && baixando ? (
+          <div className="progress-card" style={{ marginTop: '14px' }}>
+            <div className="progress-top">
+              <b>Baixando auditorias da nuvem</b>
+              <strong>
+                {Math.round(
+                  (syncProgresso.feitos / Math.max(1, syncProgresso.total)) * 100
+                )}
+                %
+              </strong>
+            </div>
+            <div className="progress-track">
+              <div
+                style={{
+                  width: `${Math.round(
+                    (syncProgresso.feitos / Math.max(1, syncProgresso.total)) * 100
+                  )}%`
+                }}
+              />
+            </div>
+            <p>
+              {syncProgresso.feitos} de {syncProgresso.total} · {syncProgresso.computador}
+            </p>
+          </div>
+        ) : null}
+
+        {mensagemSync ? (
+          <p className="inline-status" style={{ whiteSpace: 'pre-line' }} aria-live="polite">
+            {mensagemSync}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="panel" style={{ marginTop: '18px' }}>
+        <div className="panel-head">
+          <div>
+            <h2>Verificação diária</h2>
+            <p>
+              Uma única máquina consulta o banco todos os dias. A rotina só é instalada neste
+              computador quando você escolher.
+            </p>
+          </div>
+          <span className="status-pill">
+            {statusVerif?.tarefa?.instalada ? 'INSTALADA AQUI' : 'NÃO INSTALADA'}
+          </span>
+        </div>
+
+        <div className="verificacao-status">
+          <div>
+            <small>Este computador</small>
+            <b>{statusVerif?.computador || '—'}</b>
+          </div>
+          <div>
+            <small>Tarefa agendada</small>
+            <b>
+              {statusVerif?.tarefa?.instalada
+                ? `Instalada${statusVerif.tarefa.estado ? ` · ${statusVerif.tarefa.estado}` : ''}`
+                : 'Não instalada'}
+            </b>
+          </div>
+          <div>
+            <small>Próxima execução</small>
+            <b>{statusVerif?.tarefa?.proxima ? formatDate(statusVerif.tarefa.proxima) : '—'}</b>
+          </div>
+          <div>
+            <small>Última verificação na nuvem</small>
+            <b>
+              {statusVerif?.nuvem?.registros?.[0]
+                ? `${statusVerif.nuvem.registros[0].computador} · ${formatDate(
+                    statusVerif.nuvem.registros[0].executadoEm
+                  )}`
+                : 'Nenhum registro'}
+            </b>
+          </div>
+        </div>
+
+        {statusVerif?.nuvem?.registros?.length ? (
+          <p className="muted" style={{ marginTop: '10px' }}>
+            {statusVerif.nuvem.registros[0].totalAuditorias} auditoria(s) no banco na última
+            consulta.
+            {new Set(
+              statusVerif.nuvem.registros.map((item) => item.computador.toUpperCase())
+            ).size > 1
+              ? ' Há verificações registradas em mais de um computador. Mantenha apenas a máquina escolhida.'
+              : ''}
+          </p>
+        ) : null}
+
+        {statusVerif?.ultima?.message ? (
+          <p className="muted" style={{ marginTop: '10px' }}>
+            Última execução local: {statusVerif.ultima.message}
+          </p>
+        ) : null}
+
+        {podeVerificacao ? (
+          <>
+            {!statusVerif?.tarefa?.instalada ? (
+              <div className="verificacao-form">
+                <div className="campo">
+                  <label htmlFor="verif-login">Usuário da conta de serviço</label>
+                  <input
+                    id="verif-login"
+                    value={loginServico}
+                    onChange={(e) => setLoginServico(e.target.value)}
+                    placeholder="ti.servico"
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="campo">
+                  <label htmlFor="verif-senha">Senha da conta de serviço</label>
+                  <input
+                    id="verif-senha"
+                    type="password"
+                    value={senhaServico}
+                    onChange={(e) => setSenhaServico(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                </div>
+                <button
+                  className="primary"
+                  onClick={() => void instalarVerificacao()}
+                  disabled={acaoVerif !== null}
+                >
+                  {acaoVerif === 'instalar' ? 'Instalando...' : 'Instalar neste computador'}
+                </button>
+              </div>
+            ) : (
+              <div className="cloud-actions" style={{ marginTop: '14px' }}>
+                <button
+                  className="mini-btn"
+                  onClick={() => void executarVerificacao()}
+                  disabled={acaoVerif !== null || Boolean(conta.offline)}
+                >
+                  {acaoVerif === 'executar' ? 'Executando...' : 'Executar agora'}
+                </button>
+                <button
+                  className="mini-btn"
+                  onClick={() => void removerVerificacao()}
+                  disabled={acaoVerif !== null}
+                >
+                  {acaoVerif === 'remover' ? 'Removendo...' : 'Remover'}
+                </button>
+                <button
+                  className="text-button"
+                  onClick={() => void carregarVerificacao()}
+                  disabled={carregandoVerif}
+                >
+                  Atualizar ↻
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="muted" style={{ marginTop: '12px' }}>
+            Somente o acesso total instala ou remove a verificação diária. Você pode acompanhar o
+            status nesta tela.
+          </p>
+        )}
+
+        {mensagemVerif ? (
+          <p className="inline-status" style={{ whiteSpace: 'pre-line' }} aria-live="polite">
+            {mensagemVerif}
+          </p>
+        ) : null}
+
+        <p className="muted" style={{ marginTop: '12px', lineHeight: 1.7 }}>
+          A conta de serviço fica salva criptografada neste computador. A tarefa roda todos os dias
+          às 09:00; se o computador estiver desligado no horário, ela roda ao ligar. O computador
+          precisa ficar ligado em algum momento do dia para a consulta acontecer.
+        </p>
       </div>
 
       <div className="panel" style={{ marginTop: '18px' }}>

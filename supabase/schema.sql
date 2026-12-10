@@ -260,6 +260,10 @@ grant execute on function public.excluir_pasta(uuid) to authenticated;
 
 -- Histórico: listagem filtrada e download ---------------------------------
 
+-- A assinatura antiga precisa ser removida: parâmetros novos com valor padrão
+-- criariam uma segunda função e o Supabase ficaria em dúvida sobre qual usar.
+drop function if exists public.listar_auditorias(date, date, text, uuid, text, integer, integer);
+
 create or replace function public.listar_auditorias(
   p_de date default null,
   p_ate date default null,
@@ -267,7 +271,9 @@ create or replace function public.listar_auditorias(
   p_pasta uuid default null,
   p_computador text default null,
   p_limite integer default 50,
-  p_offset integer default 0
+  p_offset integer default 0,
+  p_ordem text default null,
+  p_situacao text default null
 )
 returns jsonb
 language sql
@@ -287,10 +293,33 @@ as $$
       and (p_setor is null or upper(a.setor) = upper(p_setor))
       and (p_pasta is null or a.pasta_id = p_pasta)
       and (p_computador is null or a.computador ilike '%' || p_computador || '%')
+      and (
+        p_situacao is null
+        or (p_situacao = 'com_reprovados' and a.reprovados > 0)
+        or (p_situacao = 'sem_reprovados' and a.reprovados = 0)
+        or (p_situacao = 'com_atencao' and a.em_atencao > 0)
+      )
   ),
   pagina as (
     select * from filtro
-    order by data_hora_geracao desc nulls last, criado_em desc
+    order by
+      case when p_ordem = 'data_asc' then data_hora_geracao end asc nulls last,
+      case when p_ordem = 'computador_asc' then upper(computador) end asc nulls last,
+      case when p_ordem = 'computador_desc' then upper(computador) end desc nulls last,
+      case when p_ordem = 'setor_asc' then upper(setor) end asc nulls last,
+      case when p_ordem = 'setor_desc' then upper(setor) end desc nulls last,
+      case when p_ordem = 'pasta_asc' then upper(pasta_nome) end asc nulls last,
+      case when p_ordem = 'pasta_desc' then upper(pasta_nome) end desc nulls last,
+      case when p_ordem = 'aprovados_asc' then aprovados end asc nulls last,
+      case when p_ordem = 'aprovados_desc' then aprovados end desc nulls last,
+      case when p_ordem = 'atencao_asc' then em_atencao end asc nulls last,
+      case when p_ordem = 'atencao_desc' then em_atencao end desc nulls last,
+      case when p_ordem = 'reprovados_asc' then reprovados end asc nulls last,
+      case when p_ordem = 'reprovados_desc' then reprovados end desc nulls last,
+      case when p_ordem = 'itens_asc' then total_itens end asc nulls last,
+      case when p_ordem = 'itens_desc' then total_itens end desc nulls last,
+      data_hora_geracao desc nulls last,
+      criado_em desc
     limit greatest(coalesce(p_limite, 50), 1)
     offset greatest(coalesce(p_offset, 0), 0)
   )
@@ -309,15 +338,192 @@ as $$
         'reprovados', p.reprovados,
         'totalItens', p.total_itens,
         'arquivo', p.arquivo
-      ) order by p.data_hora_geracao desc nulls last, p.criado_em desc)
+      ) order by
+        case when p_ordem = 'data_asc' then p.data_hora_geracao end asc nulls last,
+        case when p_ordem = 'computador_asc' then upper(p.computador) end asc nulls last,
+        case when p_ordem = 'computador_desc' then upper(p.computador) end desc nulls last,
+        case when p_ordem = 'setor_asc' then upper(p.setor) end asc nulls last,
+        case when p_ordem = 'setor_desc' then upper(p.setor) end desc nulls last,
+        case when p_ordem = 'pasta_asc' then upper(p.pasta_nome) end asc nulls last,
+        case when p_ordem = 'pasta_desc' then upper(p.pasta_nome) end desc nulls last,
+        case when p_ordem = 'aprovados_asc' then p.aprovados end asc nulls last,
+        case when p_ordem = 'aprovados_desc' then p.aprovados end desc nulls last,
+        case when p_ordem = 'atencao_asc' then p.em_atencao end asc nulls last,
+        case when p_ordem = 'atencao_desc' then p.em_atencao end desc nulls last,
+        case when p_ordem = 'reprovados_asc' then p.reprovados end asc nulls last,
+        case when p_ordem = 'reprovados_desc' then p.reprovados end desc nulls last,
+        case when p_ordem = 'itens_asc' then p.total_itens end asc nulls last,
+        case when p_ordem = 'itens_desc' then p.total_itens end desc nulls last,
+        p.data_hora_geracao desc nulls last, p.criado_em desc)
       from pagina p
     ), '[]'::jsonb)
   );
 $$;
 
-revoke all on function public.listar_auditorias(date, date, text, uuid, text, integer, integer) from public;
-revoke all on function public.listar_auditorias(date, date, text, uuid, text, integer, integer) from anon;
-grant execute on function public.listar_auditorias(date, date, text, uuid, text, integer, integer) to authenticated;
+revoke all on function public.listar_auditorias(date, date, text, uuid, text, integer, integer, text, text) from public;
+revoke all on function public.listar_auditorias(date, date, text, uuid, text, integer, integer, text, text) from anon;
+grant execute on function public.listar_auditorias(date, date, text, uuid, text, integer, integer, text, text) to authenticated;
+
+-- Visão da diretoria: contagem por máquina, não por item.
+-- "Aprovada" = nenhum item reprovado; itens em atenção não mudam o percentual.
+create or replace function public.painel_diretoria(
+  p_de date default null,
+  p_ate date default null,
+  p_pasta uuid default null
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with base as (
+    select a.id, a.computador, a.setor, a.data_hora_geracao, a.criado_em,
+           a.em_atencao, a.reprovados
+    from public.auditorias a
+    where (p_de is null or a.data_hora_geracao::date >= p_de)
+      and (p_ate is null or a.data_hora_geracao::date <= p_ate)
+      and (p_pasta is null or a.pasta_id = p_pasta)
+      and a.data_hora_geracao is not null
+  ),
+  ultimas as (
+    select distinct on (upper(a.computador))
+      a.id, a.computador, a.setor, a.data_hora_geracao, a.em_atencao, a.reprovados
+    from base a
+    order by upper(a.computador), a.data_hora_geracao desc, a.criado_em desc
+  ),
+  maquinas as (
+    select
+      u.id,
+      u.computador,
+      coalesce(nullif(btrim(u.setor), ''), 'Não informado') as setor,
+      (u.reprovados = 0) as aprovada,
+      (u.em_atencao > 0) as com_atencao
+    from ultimas u
+  ),
+  indicadores as (
+    select
+      count(*)::integer as auditadas,
+      (count(*) filter (where aprovada))::integer as aprovadas,
+      (count(*) filter (where not aprovada))::integer as reprovadas,
+      (count(*) filter (where com_atencao))::integer as com_atencao,
+      coalesce(round(100.0 * count(*) filter (where aprovada) / nullif(count(*), 0), 1), 0) as taxa
+    from maquinas
+  ),
+  por_setor as (
+    select
+      setor,
+      count(*)::integer as maquinas,
+      (count(*) filter (where aprovada))::integer as aprovadas,
+      (count(*) filter (where not aprovada))::integer as reprovadas,
+      round(100.0 * count(*) filter (where aprovada) / count(*), 1) as taxa
+    from maquinas
+    group by setor
+  ),
+  por_mes as (
+    select
+      to_char(date_trunc('month', data_hora_geracao), 'YYYY-MM') as mes,
+      count(*)::integer as maquinas,
+      (count(*) filter (where reprovados = 0))::integer as aprovadas,
+      round(100.0 * count(*) filter (where reprovados = 0) / count(*), 1) as taxa
+    from ultimas
+    group by 1
+  ),
+  falhas as (
+    select
+      u.id as auditoria_id,
+      m.setor,
+      u.computador,
+      coalesce(
+        nullif(btrim(i.item), ''),
+        nullif(btrim(i.categoria), ''),
+        'Verificação não identificada'
+      ) as erro
+    from ultimas u
+    join maquinas m on m.id = u.id
+    join public.auditoria_itens i on i.auditoria_id = u.id
+    where upper(btrim(i.status)) = 'REPROVADO'
+  ),
+  top_erros as (
+    select
+      erro,
+      count(distinct computador)::integer as maquinas,
+      round(100.0 * count(distinct computador) / nullif((select count(*) from maquinas), 0), 1) as percentual,
+      (array_agg(distinct setor order by setor))[1:3] as setores
+    from falhas
+    group by erro
+    order by 2 desc, 1
+    limit 8
+  ),
+  erros_base as (
+    select setor, erro, count(distinct computador)::integer as maquinas
+    from falhas
+    group by setor, erro
+  ),
+  erros_setor as (
+    select
+      e.setor, e.erro, e.maquinas,
+      round(100.0 * e.maquinas / nullif(s.maquinas, 0), 1) as percentual,
+      row_number() over (partition by e.setor order by e.maquinas desc, e.erro) as posicao
+    from erros_base e
+    join por_setor s on s.setor = e.setor
+  )
+  select jsonb_build_object(
+    'gerado', now(),
+    'indicadores', (
+      select jsonb_build_object(
+        'auditadas', auditadas,
+        'aprovadas', aprovadas,
+        'reprovadas', reprovadas,
+        'comAtencao', com_atencao,
+        'taxaAprovacao', taxa
+      ) from indicadores
+    ),
+    'porSetor', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'setor', setor,
+        'maquinas', maquinas,
+        'aprovadas', aprovadas,
+        'reprovadas', reprovadas,
+        'taxa', taxa
+      ) order by maquinas desc, setor)
+      from por_setor
+    ), '[]'::jsonb),
+    'porMes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'mes', mes,
+        'maquinas', maquinas,
+        'aprovadas', aprovadas,
+        'taxa', taxa
+      ) order by mes)
+      from por_mes
+    ), '[]'::jsonb),
+    'topErros', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'erro', erro,
+        'maquinas', maquinas,
+        'percentual', percentual,
+        'setores', to_jsonb(setores)
+      ) order by maquinas desc, erro)
+      from top_erros
+    ), '[]'::jsonb),
+    'errosPorSetor', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'setor', setor,
+        'erro', erro,
+        'maquinas', maquinas,
+        'percentual', percentual
+      ) order by setor, posicao)
+      from erros_setor
+      where posicao <= 3
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke all on function public.painel_diretoria(date, date, uuid) from public;
+revoke all on function public.painel_diretoria(date, date, uuid) from anon;
+grant execute on function public.painel_diretoria(date, date, uuid) to authenticated;
+
 
 -- Move auditorias para uma pasta (ou para "Sem pasta", com p_pasta nulo).
 -- SECURITY DEFINER porque a tabela não permite UPDATE direto, evitando que
@@ -425,6 +631,90 @@ $$;
 revoke all on function public.excluir_auditorias(uuid[]) from public;
 revoke all on function public.excluir_auditorias(uuid[]) from anon;
 grant execute on function public.excluir_auditorias(uuid[]) to authenticated;
+
+-- Verificação diária: um computador escolhido consulta o banco todos os dias.
+-- Serve para manter o projeto ativo e registrar quantas auditorias existem.
+create table if not exists public.verificacoes (
+  id                bigserial primary key,
+  computador        text not null,
+  executado_em      timestamptz not null default now(),
+  total_auditorias  integer not null default 0,
+  verificado_por    uuid references auth.users (id) on delete set null
+);
+
+create index if not exists verificacoes_data_idx
+  on public.verificacoes (executado_em desc);
+
+alter table public.verificacoes enable row level security;
+
+drop policy if exists verificacoes_leitura on public.verificacoes;
+create policy verificacoes_leitura on public.verificacoes
+  for select to authenticated using (public.meu_papel() <> 'nenhum');
+
+grant select on public.verificacoes to authenticated;
+
+-- SECURITY DEFINER: a tarefa agendada só pode inserir por esta função, que
+-- confere o perfil ativo e grava o total atual de auditorias.
+create or replace function public.registrar_verificacao(p_computador text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_total  integer;
+  v_id     bigint;
+  v_quando timestamptz;
+begin
+  if not exists (select 1 from public.perfis p where p.id = auth.uid() and p.ativo) then
+    raise exception 'Usuário sem perfil ativo.';
+  end if;
+
+  select count(*)::integer into v_total from public.auditorias;
+
+  insert into public.verificacoes (computador, total_auditorias, verificado_por)
+  values (
+    coalesce(nullif(btrim(p_computador), ''), 'NAO IDENTIFICADO'),
+    v_total,
+    auth.uid()
+  )
+  returning id, executado_em into v_id, v_quando;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'executadoEm', v_quando,
+    'totalAuditorias', v_total
+  );
+end;
+$$;
+
+revoke all on function public.registrar_verificacao(text) from public;
+revoke all on function public.registrar_verificacao(text) from anon;
+grant execute on function public.registrar_verificacao(text) to authenticated;
+
+create or replace function public.listar_verificacoes(p_limite integer default 10)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'computador', v.computador,
+    'executadoEm', v.executado_em,
+    'totalAuditorias', v.total_auditorias
+  ) order by v.executado_em desc), '[]'::jsonb)
+  from (
+    select * from public.verificacoes
+    order by executado_em desc
+    limit greatest(coalesce(p_limite, 10), 1)
+  ) v;
+$$;
+
+revoke all on function public.listar_verificacoes(integer) from public;
+revoke all on function public.listar_verificacoes(integer) from anon;
+grant execute on function public.listar_verificacoes(integer) to authenticated;
+
 
 -- 4. Segurança por linha (RLS) --------------------------------------------
 

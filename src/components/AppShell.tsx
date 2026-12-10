@@ -5,6 +5,7 @@ import AdminView from './AdminView';
 import AuditView from './AuditView';
 import CloudView from './CloudView';
 import DashboardView from './DashboardView';
+import DiretoriaView from './DiretoriaView';
 import HistoricoView from './HistoricoView';
 import MinhaContaView from './MinhaContaView';
 import OfficeView from './OfficeView';
@@ -17,6 +18,7 @@ import {
   type DashboardData,
   type Pasta,
   type ProgressoNuvem,
+  type ProgressoSincronizacaoNuvem,
   type Resposta
 } from '@/lib/fpApp';
 import { mesclarMaquinas, resumoLocal, resumoNuvem, type MaquinaResumo } from '@/lib/resumo';
@@ -24,6 +26,7 @@ import { TOOL_META, type ToolKey } from '@/lib/tools';
 
 type Pagina =
   | 'home'
+  | 'diretoria'
   | 'audit'
   | 'reports'
   | 'historico'
@@ -35,8 +38,12 @@ type Pagina =
 
 const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   home: {
-    titulo: 'Visão executiva',
+    titulo: 'Dashboard técnico',
     subtitulo: 'Acompanhe a saúde e a conformidade do parque de computadores.'
+  },
+  diretoria: {
+    titulo: 'Dashboard da diretoria',
+    subtitulo: 'Aprovação das máquinas, principais erros e evolução mensal.'
   },
   audit: {
     titulo: 'Nova auditoria',
@@ -171,6 +178,8 @@ export default function AppShell({
   const [nuvemErro, setNuvemErro] = useState<string | null>(null);
   const [nuvemTotal, setNuvemTotal] = useState(0);
   const [importProgresso, setImportProgresso] = useState<ProgressoNuvem | null>(null);
+  const [syncCloudProgresso, setSyncCloudProgresso] =
+    useState<ProgressoSincronizacaoNuvem | null>(null);
 
   // Auditoria
   const [setor, setSetor] = useState('8');
@@ -288,6 +297,7 @@ export default function AppShell({
     });
     app.onCloudProgress((dados) => setNuvemProgresso(dados));
     app.onImportProgress((dados) => setImportProgresso(dados));
+    app.onSyncCloudProgress((dados) => setSyncCloudProgresso(dados));
     void carregarDashboard();
     void carregarPastas();
   }, [carregarDashboard, carregarPastas]);
@@ -379,7 +389,7 @@ export default function AppShell({
     setDicaSync('Aguardando seleção da pasta...');
     try {
       const resposta = await getFpApp().syncReports();
-      if (!resposta.cancelled) alert(resposta.message);
+      if (!resposta.cancelled && !resposta.cancelado) alert(resposta.message);
     } catch (falha) {
       alert(`Erro: ${falha instanceof Error ? falha.message : String(falha)}`);
     } finally {
@@ -444,7 +454,13 @@ export default function AppShell({
         <div className="sidebar-rolagem">
         <div className="side-label">ESPAÇO DE TRABALHO</div>
         <button className={pagina === 'home' ? 'nav active' : 'nav'} onClick={() => abrirPagina('home')}>
-          <span>▦</span> Dashboard executivo
+          <span>▦</span> Dashboard técnico
+        </button>
+        <button
+          className={pagina === 'diretoria' ? 'nav active' : 'nav'}
+          onClick={() => abrirPagina('diretoria')}
+        >
+          <span>▥</span> Dashboard da diretoria
         </button>
         <button
           className={pagina === 'audit' ? 'nav active' : 'nav'}
@@ -613,7 +629,7 @@ export default function AppShell({
             Sair
           </button>
           <br />
-          <small>AUDITORIA TI · VERSÃO 1.11.0</small>
+          <small>AUDITORIA TI · VERSÃO 1.12.0</small>
         </div>
       </aside>
 
@@ -628,7 +644,7 @@ export default function AppShell({
             <span className="live">
               <i /> {conta.offline ? 'Sessão lembrada' : 'Local + nuvem'}
             </span>
-            <span className="version">VERSÃO 1.11.0</span>
+            <span className="version">VERSÃO 1.12.0</span>
           </div>
         </header>
 
@@ -660,6 +676,8 @@ export default function AppShell({
             onIrParaAuditoria={() => abrirPagina('audit')}
           />
         )}
+
+        {pagina === 'diretoria' && <DiretoriaView pastas={pastas} offline={Boolean(conta.offline)} />}
 
         {pagina === 'audit' && (
           <AuditView
@@ -707,6 +725,7 @@ export default function AppShell({
             resultado={nuvemResultado}
             onEnviar={(pastaId) => void enviarParaNuvem(pastaId)}
             onAtualizarPastas={carregarPastas}
+            syncProgresso={syncCloudProgresso}
           />
         )}
 

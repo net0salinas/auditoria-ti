@@ -5,7 +5,7 @@ Aplicativo portátil de auditoria de computadores. A interface foi convertida pa
 (PowerShell, pastas do Windows, relatórios e sincronização com a rede), sem perda
 de funcionalidades.
 
-- Versão: **1.11.0**
+- Versão: **1.12.0**
 - Plataforma: Windows 10/11 (interface Next.js). Para Windows 7/8/8.1 existe a
   versão com a interface original em `electron-win7/` — veja a seção específica.
 - Funciona a partir de um pendrive, sem instalação.
@@ -118,6 +118,12 @@ No projeto do Supabase, abra **Database → SQL Editor**, cole o conteúdo de
 `supabase/schema.sql` e execute. O script cria as tabelas, os perfis, as
 permissões e as funções. Pode ser executado novamente sem erro — execute de novo
 sempre que o arquivo for atualizado.
+
+A versão 1.12.0 adiciona a função `painel_diretoria`, a tabela `verificacoes` e
+as funções `registrar_verificacao`/`listar_verificacoes`. A função
+`listar_auditorias` também mudou para aceitar ordenação e o filtro de situação.
+Rodar o arquivo inteiro é obrigatório: a versão antiga da função é removida
+antes de criar a nova, para o Supabase não ficar em dúvida sobre qual usar.
 
 ### 2. Definir o primeiro acesso total
 
@@ -366,16 +372,74 @@ não concede licença de uso, cópia ou redistribuição a terceiros.
 ### Histórico e download
 
 A tela **Histórico de auditorias** lista as auditorias da nuvem com filtros de
-período, setor, pasta e computador — útil para consultas antigas, como o primeiro
-semestre de 2021.
+período, setor, pasta, computador e situação — útil para consultas antigas, como
+o primeiro semestre de 2021.
 
+- **Ordenar:** clique no título de uma coluna. Números começam do maior para o
+  menor e textos de A a Z; o segundo clique inverte; o terceiro volta à ordem
+  padrão (data mais recente primeiro).
+- **Situação:** Todas, Com itens reprovados, Sem itens reprovados ou Com itens
+  em atenção.
+- **Exportar Excel:** gera um `.xlsx` real com todas as auditorias dos filtros
+  atuais (até 5.000 registros), não apenas a página visível.
 - **Mover:** selecione uma ou mais auditorias e escolha a pasta de destino (ou
   "Sem pasta").
-- **Baixar relatórios:** grava, na pasta escolhida, um JSON por auditoria (no
-  mesmo formato gerado pelo aplicativo) e uma planilha Auditorias_*.csv com
-  todos os itens. A estrutura fica SETOR\COMPUTADOR_DATA, e nenhum arquivo
+- **Baixar relatórios:** escolha os formatos (HTML, JSON e, opcionalmente, CSV).
+  O HTML é o mesmo relatório de análise gerado pelo técnico (com busca, filtros e
+  índice de conformidade), aberto direto no navegador. Cada máquina recebe uma
+  pasta com o próprio nome; quando há mais de uma auditoria da mesma máquina,
+  cada uma fica em uma subpasta com data e hora. Também é gravada uma planilha
+  consolidada `Auditorias_*.csv` na raiz da pasta escolhida. Nenhum arquivo
   existente é sobrescrito (usa sufixo _2, _3 quando necessário).
 - Limite de 200 auditorias por download.
+
+### Dashboard da diretoria
+
+A aba **Dashboard da diretoria** é separada do dashboard técnico e mostra os números
+por máquina, usando somente as auditorias enviadas à nuvem:
+
+- **Máquinas auditadas:** computadores com auditoria no período.
+- **Máquinas aprovadas:** nenhum item reprovado.
+- **Máquinas reprovadas:** pelo menos um item reprovado.
+- **Aprovação:** aprovadas ÷ auditadas.
+- Itens em **atenção** aparecem como aviso e **não** alteram o percentual; eles
+  dependem de análise humana.
+- Indicadores por setor, maiores erros encontrados, maiores erros de cada setor e
+  evolução mensal.
+- Filtros de período e pasta, com **Gerar PDF** (A4, pronto para imprimir) e
+  **Exportar Excel** (planilha com uma aba por bloco de indicadores).
+
+Cada máquina entra com a auditoria mais recente dentro do período escolhido, para
+não contar a mesma máquina várias vezes.
+
+### Sincronizar da nuvem para a pasta
+
+Em **Nuvem**, o botão **Baixar da nuvem para uma pasta** compara as auditorias da
+nuvem com a pasta da rede escolhida e grava somente o que ainda não existe. A
+direção é sempre nuvem → pasta:
+
+- grava HTML, JSON e CSV em `SETOR\COMPUTADOR_DATA`;
+- arquivos já presentes são ignorados e contados;
+- nada é sobrescrito ou apagado;
+- o progresso aparece na tela e as falhas são listadas no final.
+
+### Verificação diária
+
+O Supabase pausa projetos sem uso. Para manter o projeto ativo, uma única máquina
+pode consultar o banco todos os dias pelo **Agendador de Tarefas do Windows**.
+
+- Somente o papel **acesso total** vê os botões de instalar e remover.
+- A instalação só é feita no computador onde o aplicativo está aberto, com o
+  usuário e a senha de uma conta de serviço.
+- A senha é criptografada pelo Windows (DPAPI) na pasta de dados do aplicativo e
+  nunca é gravada no repositório.
+- A tarefa roda todos os dias às 09:00 (ou ao ligar, se o horário passar) e
+  executa o próprio aplicativo com `--verificar-nuvem`, sem abrir janela.
+- Cada execução fica registrada na tabela `verificacoes` com o nome do computador,
+  data/hora e total de auditorias. Se houver registros de outro computador, o
+  aplicativo avisa antes de instalar de novo.
+- **Executar agora** faz a consulta na hora; **Remover** apaga a tarefa e descarta
+  a senha salva. As auditorias não são afetadas.
 
 ### Importar auditorias antigas
 

@@ -583,7 +583,9 @@ async function listarAuditorias(config, filtros) {
     p_pasta: filtros?.pastaId || null,
     p_computador: filtros?.computador || null,
     p_limite: Number(filtros?.limite) || 50,
-    p_offset: Number(filtros?.offset) || 0
+    p_offset: Number(filtros?.offset) || 0,
+    p_ordem: filtros?.ordem || null,
+    p_situacao: filtros?.situacao || null
   });
 
   const itens = (Array.isArray(resposta?.itens) ? resposta.itens : []).map((item) => ({
@@ -622,6 +624,116 @@ async function excluirAuditorias(config, ids) {
   });
 }
 
+function lista(valor) {
+  return Array.isArray(valor) ? valor : [];
+}
+
+// Visão da diretoria: indicadores por máquina, erros por setor e evolução.
+async function painelDiretoria(config, filtros) {
+  exigirConfiguracao(config);
+  const dados = await chamarFuncao(config, 'painel_diretoria', {
+    p_de: filtros?.de || null,
+    p_ate: filtros?.ate || null,
+    p_pasta: filtros?.pastaId || null
+  });
+
+  const indicadores = dados?.indicadores || {};
+  return {
+    ok: true,
+    gerado: String(dados?.gerado || ''),
+    indicadores: {
+      auditadas: Number(indicadores.auditadas) || 0,
+      aprovadas: Number(indicadores.aprovadas) || 0,
+      reprovadas: Number(indicadores.reprovadas) || 0,
+      comAtencao: Number(indicadores.comAtencao) || 0,
+      taxaAprovacao: Number(indicadores.taxaAprovacao) || 0
+    },
+    porSetor: lista(dados?.porSetor).map((item) => ({
+      setor: String(item?.setor || 'Não informado'),
+      maquinas: Number(item?.maquinas) || 0,
+      aprovadas: Number(item?.aprovadas) || 0,
+      reprovadas: Number(item?.reprovadas) || 0,
+      taxa: Number(item?.taxa) || 0
+    })),
+    porMes: lista(dados?.porMes).map((item) => ({
+      mes: String(item?.mes || ''),
+      maquinas: Number(item?.maquinas) || 0,
+      aprovadas: Number(item?.aprovadas) || 0,
+      taxa: Number(item?.taxa) || 0
+    })),
+    topErros: lista(dados?.topErros).map((item) => ({
+      erro: String(item?.erro || 'Verificação não identificada'),
+      maquinas: Number(item?.maquinas) || 0,
+      percentual: Number(item?.percentual) || 0,
+      setores: lista(item?.setores).map((setor) => String(setor))
+    })),
+    errosPorSetor: lista(dados?.errosPorSetor).map((item) => ({
+      setor: String(item?.setor || 'Não informado'),
+      erro: String(item?.erro || 'Verificação não identificada'),
+      maquinas: Number(item?.maquinas) || 0,
+      percentual: Number(item?.percentual) || 0
+    }))
+  };
+}
+
+async function registrarVerificacao(config, computador) {
+  const dados = await chamarFuncao(config, 'registrar_verificacao', {
+    p_computador: String(computador || '')
+  });
+  return {
+    id: Number(dados?.id) || 0,
+    executadoEm: String(dados?.executadoEm || ''),
+    totalAuditorias: Number(dados?.totalAuditorias) || 0
+  };
+}
+
+async function listarVerificacoes(config, limite = 10) {
+  const dados = await chamarFuncao(config, 'listar_verificacoes', {
+    p_limite: Number(limite) || 10
+  });
+  return lista(dados).map((item) => ({
+    computador: String(item?.computador || ''),
+    executadoEm: String(item?.executadoEm || ''),
+    totalAuditorias: Number(item?.totalAuditorias) || 0
+  }));
+}
+
+// Login com a conta de serviço sem trocar a sessão do aplicativo. Usado pela
+// verificação diária e pela instalação, para não desconectar o técnico.
+async function registrarVerificacaoComCredenciais(config, login, senha, computador) {
+  exigirConfiguracao(config);
+  const alvo = normalizarIdentificador(login);
+  if (alvo.erro) throw new Error(alvo.erro);
+  if (!senha) throw new Error('Informe a senha da conta de serviço.');
+
+  const acesso = await requisitar(`${urlBase(config)}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: chavePublica(config) },
+    body: JSON.stringify({ email: alvo.email, password: String(senha) })
+  });
+  if (!acesso.ok) {
+    throw new Error(descreverErro(acesso.dados, acesso.status, 'Não foi possível entrar com a conta de serviço'));
+  }
+
+  const registro = await requisitar(`${urlBase(config)}/rest/v1/rpc/registrar_verificacao`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: chavePublica(config),
+      Authorization: `Bearer ${acesso.dados.access_token}`
+    },
+    body: JSON.stringify({ p_computador: String(computador || '') })
+  });
+  if (!registro.ok) {
+    throw new Error(descreverErro(registro.dados, registro.status, 'Falha ao registrar a verificação'));
+  }
+  return {
+    id: Number(registro.dados?.id) || 0,
+    executadoEm: String(registro.dados?.executadoEm || ''),
+    totalAuditorias: Number(registro.dados?.totalAuditorias) || 0
+  };
+}
+
 module.exports = {
   situacao,
   entrar,
@@ -640,6 +752,10 @@ module.exports = {
   moverAuditorias,
   baixarAuditorias,
   excluirAuditorias,
+  painelDiretoria,
+  registrarVerificacao,
+  registrarVerificacaoComCredenciais,
+  listarVerificacoes,
   listarUsuarios,
   criarUsuario,
   atualizarUsuario,
