@@ -479,18 +479,26 @@ try {
             if (-not (Test-IsAdministrator)) {
                 Add-Finding 'Senha administrador local' 'Alteracao de senha' 'REPROVADO' 'Nao executada: abra o BAT como Administrador.'
             } else {
-                try {
-                    $pw1 = Read-Host 'Informe a senha padrao corporativa' -AsSecureString
-                    $pw2 = Read-Host 'Confirme a senha padrao corporativa' -AsSecureString
-                    $b1 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pw1)
-                    $b2 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pw2)
+                $alterada = $false
+                $motivo = ''
+                while (-not $alterada) {
+                    $pw1 = $null; $pw2 = $null
+                    $b1 = [IntPtr]::Zero; $b2 = [IntPtr]::Zero
+                    $s1 = $null; $s2 = $null
+                    $erro = ''
                     try {
+                        $pw1 = Read-Host 'Informe a senha padrao corporativa' -AsSecureString
+                        $pw2 = Read-Host 'Confirme a senha padrao corporativa' -AsSecureString
+                        $b1 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pw1)
+                        $b2 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pw2)
                         $s1 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b1)
                         $s2 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b2)
-                        if ($s1 -cne $s2) { throw 'As senhas informadas nao coincidem.' }
+                        if ($s1 -cne $s2) { throw 'As senhas informadas nao coincidem. Digite novamente.' }
                         if ($s1.Length -lt 14) { throw 'A senha deve ter pelo menos 14 caracteres. Verifique a politica de seguranca corporativa.' }
                         Set-LocalUserPasswordCompat -Name $adminAccount.Name -Password $s1 -ErrorAction Stop
-                        Add-Finding 'Senha administrador local' 'Alteracao de senha' 'APROVADO' 'Senha da conta interna RID-500 alterada com sucesso. O segredo nao foi registrado.'
+                        $alterada = $true
+                    } catch {
+                        $erro = $_.Exception.Message
                     } finally {
                         if ($b1 -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b1) }
                         if ($b2 -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b2) }
@@ -498,8 +506,16 @@ try {
                         if ($pw1) { $pw1.Dispose() }
                         if ($pw2) { $pw2.Dispose() }
                     }
-                } catch {
-                    Add-Finding 'Senha administrador local' 'Alteracao de senha' 'REPROVADO' "Falha na alteracao: $($_.Exception.Message)"
+                    if (-not $alterada) {
+                        Write-Host "`nERRO: $erro" -ForegroundColor Red
+                        $tentar = Read-Host 'Deseja tentar novamente e digitar a senha outra vez? Digite S para confirmar'
+                        if ($tentar -notmatch '^(S|SIM)$') { $motivo = $erro; break }
+                    }
+                }
+                if ($alterada) {
+                    Add-Finding 'Senha administrador local' 'Alteracao de senha' 'APROVADO' 'Senha da conta interna RID-500 alterada com sucesso. O segredo nao foi registrado.'
+                } else {
+                    Add-Finding 'Senha administrador local' 'Alteracao de senha' 'REPROVADO' "Alteracao nao concluida pelo operador. Ultimo erro: $motivo"
                 }
             }
         } else {

@@ -55,16 +55,18 @@ export default function CloudView({ conta, enviando, progresso, resultado, onEnv
 
         {conta.offline ? (
           <p className="login-info">
-            Sem conexão com a nuvem neste momento. As auditorias continuam sendo salvas neste
-            computador e podem ser enviadas quando a internet voltar.
+            Sem conexão com a nuvem neste momento. O envio para a nuvem vai falhar, mas a cópia dos
+            relatórios para a pasta escolhida continua funcionando.
           </p>
         ) : null}
 
         <div className="cloud-actions">
-          <button className="primary" onClick={onEnviar} disabled={enviando || conta.offline}>
+          <button className="primary" onClick={onEnviar} disabled={enviando}>
             {enviando ? 'Enviando...' : 'Enviar auditorias novas'}
           </button>
-          <span className="muted">O envio não altera nem apaga os arquivos locais.</span>
+          <span className="muted">
+            Envia para a nuvem e, em seguida, copia os relatórios novos para a pasta que você escolher.
+          </span>
         </div>
 
         {progresso ? (
@@ -103,8 +105,9 @@ export default function CloudView({ conta, enviando, progresso, resultado, onEnv
         </div>
         <p className="muted" style={{ lineHeight: 1.8 }}>
           Cada auditoria é gravada com um código único. Se o mesmo arquivo for enviado novamente, ele
-          é ignorado, sem duplicar dados. O envio não apaga nem altera os relatórios locais e não
-          interfere na sincronização com a pasta da rede.
+          é ignorado, sem duplicar dados. Depois do envio, o aplicativo abre a seleção de pasta
+          (normalmente a auditoria na rede) e copia para lá apenas os relatórios que ainda não
+          existem: nenhum arquivo é sobrescrito ou excluído. O envio não altera os relatórios locais.
         </p>
       </div>
     </section>

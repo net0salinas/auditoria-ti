@@ -578,8 +578,100 @@ ipcMain.handle('cloud-dashboard', async () => {
   }
 });
 
+// Copia os relatórios locais para uma pasta escolhida (normalmente a da rede).
+// Somente adiciona arquivos novos: nunca sobrescreve nem exclui.
+async function copiarRelatoriosParaPasta(roots, files) {
+  const enviarProgresso = (dados) => {
+    if (win && !win.isDestroyed()) win.webContents.send('sync-progress', dados);
+  };
+
+  if (!files.length) {
+    return { ok: false, cancelado: true, message: 'Nenhum relatório local foi encontrado para copiar.' };
+  }
+
+  const escolhida = await dialog.showOpenDialog(win, {
+    title: 'Selecione a pasta que receberá os relatórios novos',
+    defaultPath: AUDIT_NETWORK_PATH,
+    buttonLabel: 'Selecionar pasta',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (escolhida.canceled || !escolhida.filePaths[0]) {
+    return { ok: true, cancelado: true, message: 'Cópia para a pasta cancelada. Nenhum arquivo foi copiado.' };
+  }
+
+  const destino = escolhida.filePaths[0];
+  if (roots.some((raiz) => syncTool.isInside(destino, raiz))) {
+    return {
+      ok: false,
+      cancelado: false,
+      message: 'A pasta de destino não pode estar dentro da pasta local de relatórios. Escolha a pasta da rede.'
+    };
+  }
+
+  try {
+    if (!(await fs.promises.stat(destino)).isDirectory()) throw new Error('não é uma pasta');
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Não foi possível acessar a pasta escolhida:\n${destino}\n\n${accessHint}\nDetalhe: ${err.code || err.message}`
+    };
+  }
+
+  let plano;
+  try {
+    plano = await syncTool.planSync(files, destino, enviarProgresso);
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Não foi possível verificar os arquivos existentes em:\n${destino}\n\n${accessHint}\nDetalhe: ${err.code || err.message}`
+    };
+  }
+
+  if (!plano.pending.length) {
+    return {
+      ok: true,
+      message: `Nada a copiar: todos os ${files.length} arquivo(s) locais já existem em\n${destino}`
+    };
+  }
+
+  const pastas = new Set(plano.pending.map((arquivo) => path.dirname(arquivo.rel))).size;
+  const confirmacao = await dialog.showMessageBox(win, {
+    type: 'question',
+    buttons: ['Copiar', 'Cancelar'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+    title: 'Confirmar cópia para a pasta',
+    message: `${plano.pending.length} novo(s) arquivo(s) em ${pastas} pasta(s) serão copiados.`,
+    detail: `Destino: ${destino}\n\nJá existem no destino (serão ignorados): ${plano.existing}\nNenhum arquivo será excluído ou substituído.\nEstrutura mantida: SETOR\\COMPUTADOR_DATA\\arquivos.`
+  });
+  if (confirmacao.response !== 0) {
+    return { ok: true, cancelado: true, message: 'Cópia cancelada. Nenhum arquivo foi copiado.' };
+  }
+
+  const resultado = await syncTool.copyPending(plano.pending, destino, enviarProgresso);
+  let message = `Cópia para a pasta concluída.\n\nCopiados: ${resultado.copied.length}\nJá existiam: ${plano.existing + resultado.skipped.length}\nFalhas: ${resultado.failed.length}\nDestino: ${destino}`;
+  if (resultado.aborted) {
+    message += '\n\nA cópia foi interrompida após falhas consecutivas. Os arquivos já copiados foram mantidos.';
+  }
+  if (resultado.failed.length) {
+    message +=
+      '\n\nPrimeiras falhas:\n' +
+      resultado.failed.slice(0, 5).map((falha) => `${falha.rel} (${falha.code || 'erro'})`).join('\n');
+  }
+  if (resultado.failed.some((falha) => isAccessError(falha.code))) message += `\n\n${accessHint}`;
+
+  return {
+    ok: resultado.failed.length === 0 && !resultado.aborted,
+    message,
+    copiados: resultado.copied.length,
+    existentes: plano.existing + resultado.skipped.length,
+    falhasCopia: resultado.failed.length
+  };
+}
+
 ipcMain.handle('cloud-upload', async () => {
-  if (nuvemEnviando) return { ok: false, message: 'Um envio para a nuvem já está em andamento.' };
+  if (nuvemEnviando) return { ok: false, message: 'Um envio já está em andamento.' };
   if (!nuvem.configurada(config)) {
     return { ok: false, message: 'Nuvem não configurada. Preencha "supabase.url" e "supabase.chave" em resources/config.json.' };
   }
@@ -588,28 +680,60 @@ ipcMain.handle('cloud-upload', async () => {
     if (win && !win.isDestroyed()) win.webContents.send('cloud-progress', dados);
   };
   try {
-    const { files } = syncTool.collectLocalReports([
+    const { roots, files } = syncTool.collectLocalReports([
       path.join(portableRoot(), 'Relatorios'),
       path.join(app.getPath('desktop'), 'Relatorios')
     ]);
-    const relatorios = files.filter((arquivo) => arquivo.rel.toLowerCase().endsWith('.json'));
-    if (!relatorios.length) {
-      return { ok: false, message: 'Nenhum relatório local foi encontrado para enviar. Execute uma auditoria primeiro.' };
+    if (!files.length) {
+      return { ok: false, message: 'Nenhum relatório local foi encontrado. Execute uma auditoria primeiro.' };
     }
-    const resultado = await nuvem.enviar(config, relatorios, enviarProgresso);
-    let message = `Envio concluído.\n\nEnviados: ${resultado.enviados.length}\nJá existiam: ${resultado.jaExistiam.length}\nFalhas: ${resultado.falhas.length}`;
-    if (resultado.falhas.length) {
-      message += '\n\nPrimeiras falhas:\n' + resultado.falhas.slice(0, 5).map((falha) => `${falha.arquivo}: ${falha.mensagem}`).join('\n');
+
+    // 1. Nuvem. Se falhar, a cópia para a pasta ainda é tentada.
+    let textoNuvem = '';
+    let nuvemOk = false;
+    let enviados = 0;
+    let jaExistiam = 0;
+    let falhas = 0;
+    try {
+      const relatorios = files.filter((arquivo) => arquivo.rel.toLowerCase().endsWith('.json'));
+      if (!relatorios.length) {
+        textoNuvem = 'Nuvem: nenhum relatório JSON local para enviar.';
+      } else {
+        const resultado = await nuvem.enviar(config, relatorios, enviarProgresso);
+        enviados = resultado.enviados.length;
+        jaExistiam = resultado.jaExistiam.length;
+        falhas = resultado.falhas.length;
+        nuvemOk = falhas === 0;
+        textoNuvem = `Nuvem: ${enviados} enviado(s), ${jaExistiam} já existia(m), ${falhas} falha(s).`;
+        if (falhas) {
+          textoNuvem +=
+            '\n' +
+            resultado.falhas
+              .slice(0, 3)
+              .map((falha) => `- ${falha.arquivo}: ${falha.mensagem}`)
+              .join('\n');
+        }
+      }
+    } catch (erro) {
+      textoNuvem = `Nuvem: falhou — ${erro.message}`;
     }
+
+    // 2. Pasta de destino escolhida pelo operador.
+    const copia = await copiarRelatoriosParaPasta(roots, files);
+
     return {
-      ok: resultado.falhas.length === 0,
-      message,
-      enviados: resultado.enviados.length,
-      jaExistiam: resultado.jaExistiam.length,
-      falhas: resultado.falhas.length
+      ok: nuvemOk && copia.ok,
+      message: `${textoNuvem}\n\n${copia.message}`,
+      enviados,
+      jaExistiam,
+      falhas,
+      copiados: copia.copiados || 0,
+      existentesNaPasta: copia.existentes || 0,
+      falhasCopia: copia.falhasCopia || 0,
+      cancelado: Boolean(copia.cancelado)
     };
   } catch (erro) {
-    return { ok: false, message: `Falha no envio para a nuvem: ${erro.message}` };
+    return { ok: false, message: `Falha no envio: ${erro.message}` };
   } finally {
     nuvemEnviando = false;
   }

@@ -179,9 +179,16 @@ Abra o aplicativo e informe **usuário ou e-mail** com a senha:
 - `ti.valdir` — nome curto definido na criação do usuário;
 - `pessoa@empresa.com.br` — conta criada diretamente no Supabase.
 
-Em **Nuvem de auditorias**, clique em **Enviar auditorias novas**. Só as
-auditorias ainda não enviadas são gravadas; as demais são ignoradas. Nada é
-apagado nem substituído.
+Em **Nuvem de auditorias**, clique em **Enviar auditorias novas**. O aplicativo
+faz duas coisas em sequência:
+
+1. envia para a nuvem as auditorias deste computador que ainda não foram enviadas;
+2. abre a seleção de pasta (já apontando para a auditoria na rede) e copia para
+   lá os relatórios que ainda não existem, sem sobrescrever nem excluir nada.
+
+Se a pasta for cancelada, o envio para a nuvem permanece feito e a cópia é
+ignorada. Sem internet, o envio para a nuvem falha e a cópia para a pasta
+continua funcionando.
 
 ### Usuários com nome curto
 

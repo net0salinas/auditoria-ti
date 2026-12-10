@@ -173,6 +173,12 @@ export default function AppShell({
   const [sincronizando, setSincronizando] = useState(false);
   const [acaoEmAndamento, setAcaoEmAndamento] = useState<string | null>(null);
 
+  // Cada tela abre no topo, independente de onde o menu estava.
+  const mainRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [pagina]);
+
   const carregarDashboard = useCallback(async () => {
     setCarregando(true);
     setErroDashboard(null);
@@ -379,6 +385,7 @@ export default function AppShell({
           </div>
         </div>
 
+        <div className="sidebar-rolagem">
         <div className="side-label">ESPAÇO DE TRABALHO</div>
         <button className={pagina === 'home' ? 'nav active' : 'nav'} onClick={() => abrirPagina('home')}>
           <span>▦</span> Dashboard executivo
@@ -527,6 +534,8 @@ export default function AppShell({
           />
         </details>
 
+        </div>
+
         <div className="sidebar-bottom">
           <div className="conta-ativa">
             <b>{conta.nome || conta.email}</b>
@@ -546,7 +555,7 @@ export default function AppShell({
         </div>
       </aside>
 
-      <main className="main">
+      <main className="main" ref={mainRef}>
         <header>
           <div>
             <div className="eyebrow">FARMA PONTE / TECNOLOGIA DA INFORMAÇÃO</div>

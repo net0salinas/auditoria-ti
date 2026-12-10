@@ -71,3 +71,38 @@ footer span:last-child{color:#a3afbd;font-size:9px}
 .tag-pendente{background:#fff4e5;color:#9a5b00}
 .cloud-form select{height:38px;border:1px solid var(--line);border-radius:9px;padding:0 10px;font-size:12px;font-family:inherit;background:#fff;color:var(--navy)}
 .login-card .text-button{font-size:10px}
+
+/* Navegação: menu e conteúdo com rolagem independente */
+html, body { height: 100%; }
+body { overflow: hidden; }
+
+.app-shell { height: 100vh; overflow: hidden; }
+
+.sidebar { height: 100vh; min-height: 0; }
+
+.sidebar-rolagem {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff33 transparent;
+}
+.sidebar-rolagem::-webkit-scrollbar { width: 6px; }
+.sidebar-rolagem::-webkit-scrollbar-thumb { background: #ffffff2e; border-radius: 6px; }
+.sidebar-rolagem::-webkit-scrollbar-track { background: transparent; }
+
+.main { height: 100vh; overflow-y: auto; overflow-x: hidden; }
+
+.tool-group { max-height: none; overflow: visible; }
+
+.login-screen { height: 100vh; overflow-y: auto; }
+
+@media (max-width: 850px) {
+  body { overflow: auto; }
+  .app-shell { height: auto; overflow: visible; }
+  .sidebar { height: auto; }
+  .sidebar-rolagem { overflow: visible; padding-right: 0; }
+  .main { height: auto; overflow: visible; }
+}
