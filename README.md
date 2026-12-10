@@ -376,3 +376,14 @@ semestre de 2021.
   todos os itens. A estrutura fica SETOR\COMPUTADOR_DATA, e nenhum arquivo
   existente é sobrescrito (usa sufixo _2, _3 quando necessário).
 - Limite de 200 auditorias por download.
+
+### Importar auditorias antigas
+
+Em **Histórico de auditorias → Importar auditorias antigas**, escolha uma pasta
+(por exemplo, o acervo de 2021 na rede). O aplicativo analisa os arquivos JSON,
+mostra quantos são válidos, permite escolher ou criar a pasta de destino na nuvem
+e envia tudo. A pasta original não é alterada, e relatórios já enviados são
+ignorados pelo código único.
+
+Depois da importação, os dados aparecem no dashboard e no próprio histórico,
+inclusive no filtro por período.

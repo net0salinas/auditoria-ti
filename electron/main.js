@@ -675,8 +675,7 @@ ipcMain.handle('auditorias-mover', async (_evento, dados) => {
   }
 });
 
-ipcMain.handle('auditorias-baixar', async (_evento, ids) => {
-  if (!Array.isArray(ids) || !ids.length) {
+ipcMain.handle('auditorias-baixar', async (_evento, ids) => {  if (!Array.isArray(ids) || !ids.length) {
     return { ok: false, message: 'Selecione ao menos uma auditoria para baixar.' };
   }
   if (ids.length > 200) {
@@ -784,6 +783,86 @@ ipcMain.handle('auditorias-baixar', async (_evento, ids) => {
     };
   } catch (erro) {
     return { ok: false, message: `Falha no download: ${erro.message}` };
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Importação de relatórios antigos: lê uma pasta e envia para a nuvem.
+// A pasta de origem não é alterada.
+// ---------------------------------------------------------------------------
+const importar = require('./importar');
+let importacaoPendente = null;
+let importando = false;
+
+ipcMain.handle('importar-escolher', async () => {
+  if (!nuvem.configurada(config)) {
+    return { ok: false, message: 'Nuvem não configurada. Preencha "supabase.url" e "supabase.chave" em resources/config.json.' };
+  }
+  const escolhida = await dialog.showOpenDialog(win, {
+    title: 'Pasta com os relatórios antigos',
+    buttonLabel: 'Analisar pasta',
+    properties: ['openDirectory']
+  });
+  if (escolhida.canceled || !escolhida.filePaths[0]) {
+    return { ok: true, cancelado: true, message: 'Importação cancelada.' };
+  }
+
+  try {
+    const leitura = importar.escanear(escolhida.filePaths[0]);
+    if (!leitura.arquivos.length) {
+      return {
+        ok: false,
+        message: `Nenhum relatório válido encontrado nesta pasta.\n\nArquivos JSON analisados: ${leitura.totalEncontrados}\nIgnorados: ${leitura.invalidos.length}`
+      };
+    }
+    importacaoPendente = leitura;
+    return {
+      ok: true,
+      raiz: leitura.raiz,
+      validos: leitura.arquivos.length,
+      ignorados: leitura.invalidos.length,
+      totalEncontrados: leitura.totalEncontrados,
+      truncado: leitura.truncado
+    };
+  } catch (erro) {
+    return { ok: false, message: `Não foi possível ler a pasta: ${erro.message}` };
+  }
+});
+
+ipcMain.handle('importar-executar', async (_evento, pastaId) => {
+  if (importando) return { ok: false, message: 'Uma importação já está em andamento.' };
+  if (!importacaoPendente) return { ok: false, message: 'Escolha a pasta antes de importar.' };
+
+  const { raiz, arquivos } = importacaoPendente;
+  importando = true;
+  try {
+    const resultado = await nuvem.enviar(config, arquivos, pastaId || null, (dados) => {
+      if (win && !win.isDestroyed()) win.webContents.send('import-progress', dados);
+    });
+    importacaoPendente = null;
+
+    let message = `Importação concluída.\n\nEnviados: ${resultado.enviados.length}\nJá existiam: ${resultado.jaExistiam.length}\nFalhas: ${resultado.falhas.length}\nOrigem: ${raiz}`;
+    if (resultado.falhas.length) {
+      message +=
+        '\n\nPrimeiras falhas:\n' +
+        resultado.falhas
+          .slice(0, 5)
+          .map((falha) => `${falha.arquivo}: ${falha.mensagem}`)
+          .join('\n');
+    }
+
+    return {
+      ok: resultado.falhas.length === 0,
+      message,
+      enviados: resultado.enviados.length,
+      jaExistiam: resultado.jaExistiam.length,
+      falhas: resultado.falhas.length
+    };
+  } catch (erro) {
+    // Mantém a seleção para permitir nova tentativa (ex.: sessão expirada).
+    return { ok: false, message: `Falha na importação: ${erro.message}` };
+  } finally {
+    importando = false;
   }
 });
 

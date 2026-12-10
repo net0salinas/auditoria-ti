@@ -170,6 +170,7 @@ export default function AppShell({
   const [nuvemResultado, setNuvemResultado] = useState('');
   const [nuvemErro, setNuvemErro] = useState<string | null>(null);
   const [nuvemTotal, setNuvemTotal] = useState(0);
+  const [importProgresso, setImportProgresso] = useState<ProgressoNuvem | null>(null);
 
   // Auditoria
   const [setor, setSetor] = useState('8');
@@ -286,6 +287,7 @@ export default function AppShell({
       setDicaSync(phase === 'scan' ? `Verificando ${done} de ${total}...` : `Copiando ${done} de ${total}...`);
     });
     app.onCloudProgress((dados) => setNuvemProgresso(dados));
+    app.onImportProgress((dados) => setImportProgresso(dados));
     void carregarDashboard();
     void carregarPastas();
   }, [carregarDashboard, carregarPastas]);
@@ -684,7 +686,11 @@ export default function AppShell({
         )}
 
         {pagina === 'historico' && (
-          <HistoricoView pastas={pastas} onPastasAtualizadas={carregarPastas} />
+          <HistoricoView
+            pastas={pastas}
+            onPastasAtualizadas={carregarPastas}
+            importProgresso={importProgresso}
+          />
         )}
 
         {pagina === 'cloud' && (

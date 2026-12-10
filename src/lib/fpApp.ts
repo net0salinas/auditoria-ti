@@ -152,6 +152,15 @@ export type FiltroAuditorias = {
 
 export type RespostaAuditorias = Resposta & { total?: number; itens?: AuditoriaLista[] };
 
+export type PreviaImportacao = Resposta & {
+  cancelado?: boolean;
+  raiz?: string;
+  validos?: number;
+  ignorados?: number;
+  totalEncontrados?: number;
+  truncado?: boolean;
+};
+
 export type FpApp = {
   startAudit: (sector: string) => Promise<Resposta>;
   openReports: (where?: string) => Promise<Resposta>;
@@ -199,6 +208,9 @@ export type FpApp = {
   auditoriasListar: (filtros: FiltroAuditorias) => Promise<RespostaAuditorias>;
   auditoriasMover: (dados: { ids: string[]; pastaId: string | null }) => Promise<Resposta>;
   auditoriasBaixar: (ids: string[]) => Promise<Resposta & { baixadas?: number; arquivos?: number }>;
+  importarEscolher: () => Promise<PreviaImportacao>;
+  importarExecutar: (pastaId?: string) => Promise<RespostaEnvioNuvem>;
+  onImportProgress: (callback: (data: ProgressoNuvem) => void) => void;
   onCloudProgress: (callback: (data: ProgressoNuvem) => void) => void;
   onSyncProgress: (callback: (data: ProgressoSincronizacao) => void) => void;
   onProgress: (callback: (data: ProgressoAuditoria) => void) => void;
@@ -252,6 +264,9 @@ const reserva: FpApp = {
   auditoriasListar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   auditoriasMover: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   auditoriasBaixar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  importarEscolher: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  importarExecutar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  onImportProgress: () => {},
   onCloudProgress: () => {},
   onSyncProgress: () => {},
   onProgress: () => {},

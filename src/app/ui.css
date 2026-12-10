@@ -131,3 +131,5 @@ body { overflow: hidden; }
 .historico-rodape{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
 
 .historico-filtros .primary{background:var(--blue);color:#fff;height:34px}
+
+.pasta-nova select{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:11px;font-family:inherit;background:#fff;color:var(--navy)}

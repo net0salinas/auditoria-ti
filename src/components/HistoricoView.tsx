@@ -1,7 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { getFpApp, type AuditoriaLista, type Pasta } from '@/lib/fpApp';
+import {
+  getFpApp,
+  type AuditoriaLista,
+  type Pasta,
+  type PreviaImportacao,
+  type ProgressoNuvem
+} from '@/lib/fpApp';
 import { formatDate } from '@/lib/format';
 
 const SETORES = [
@@ -24,9 +30,10 @@ const LIMITE = 50;
 type Props = {
   pastas: Pasta[];
   onPastasAtualizadas: () => Promise<void>;
+  importProgresso: ProgressoNuvem | null;
 };
 
-export default function HistoricoView({ pastas, onPastasAtualizadas }: Props) {
+export default function HistoricoView({ pastas, onPastasAtualizadas, importProgresso }: Props) {
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
   const [setor, setSetor] = useState('');
@@ -41,6 +48,13 @@ export default function HistoricoView({ pastas, onPastasAtualizadas }: Props) {
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [pastaDestino, setPastaDestino] = useState('');
   const [baixando, setBaixando] = useState(false);
+
+  // Importação de pasta antiga
+  const [previa, setPrevia] = useState<PreviaImportacao | null>(null);
+  const [pastaImportacao, setPastaImportacao] = useState('');
+  const [novaPasta, setNovaPasta] = useState('');
+  const [criandoPasta, setCriandoPasta] = useState(false);
+  const [importandoAgora, setImportandoAgora] = useState(false);
 
   const buscar = useCallback(
     async (offset = 0, acumular = false) => {
@@ -122,7 +136,68 @@ export default function HistoricoView({ pastas, onPastasAtualizadas }: Props) {
     }
   }
 
+  async function escolherImportacao() {
+    setMensagem('');
+    setPrevia(null);
+    try {
+      const resposta = await getFpApp().importarEscolher();
+      if (resposta.cancelado) {
+        setMensagem(resposta.message || '');
+        return;
+      }
+      if (!resposta.ok) {
+        setMensagem(resposta.message || 'Não foi possível ler a pasta.');
+        return;
+      }
+      setPrevia(resposta);
+    } catch (falha) {
+      setMensagem(falha instanceof Error ? falha.message : String(falha));
+    }
+  }
+
+  async function criarPastaDestino() {
+    const nome = novaPasta.trim();
+    if (nome.length < 2) {
+      setMensagem('Informe um nome com pelo menos 2 caracteres.');
+      return;
+    }
+    setCriandoPasta(true);
+    try {
+      const resposta = await getFpApp().pastasCriar(nome);
+      if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível criar a pasta.');
+      setNovaPasta('');
+      if (resposta.id) setPastaImportacao(resposta.id);
+      await onPastasAtualizadas();
+    } catch (falha) {
+      setMensagem(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setCriandoPasta(false);
+    }
+  }
+
+  async function importarAgora() {
+    setImportandoAgora(true);
+    setMensagem('');
+    try {
+      const resposta = await getFpApp().importarExecutar(pastaImportacao || undefined);
+      setMensagem(resposta.message || '');
+      if (resposta.ok) {
+        setPrevia(null);
+        await onPastasAtualizadas();
+        await buscar(0);
+      }
+    } catch (falha) {
+      setMensagem(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setImportandoAgora(false);
+    }
+  }
+
   const todosSelecionados = itens.length > 0 && selecionados.length === itens.length;
+
+  const percentualImportacao = importProgresso
+    ? Math.round((importProgresso.feitos / Math.max(1, importProgresso.total)) * 100)
+    : 0;
 
   return (
     <section id="history-page" className="page">
@@ -302,6 +377,103 @@ export default function HistoricoView({ pastas, onPastasAtualizadas }: Props) {
             </button>
           ) : null}
         </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: '18px' }}>
+        <div className="panel-head">
+          <div>
+            <h2>Importar auditorias antigas</h2>
+            <p>
+              Envie para a nuvem os relatórios de outra pasta, como o acervo do primeiro semestre de
+              2021.
+            </p>
+          </div>
+          <span className="status-pill">{importandoAgora ? 'IMPORTANDO' : 'OPCIONAL'}</span>
+        </div>
+
+        {!previa ? (
+          <div className="cloud-actions">
+            <button className="primary" onClick={() => void escolherImportacao()} disabled={importandoAgora}>
+              Escolher pasta para importar
+            </button>
+            <span className="muted">
+              A pasta original não é alterada. Relatórios já enviados são ignorados pelo código único.
+            </span>
+          </div>
+        ) : (
+          <div className="pasta-escolha">
+            <p className="muted">
+              <b>{previa.validos}</b> relatório(s) válido(s) em <b>{previa.raiz}</b>
+              {previa.ignorados ? ` · ${previa.ignorados} arquivo(s) ignorado(s)` : ''}
+              {previa.truncado ? ' · limite de 5000 arquivos atingido' : ''}
+            </p>
+
+            <div className="pasta-nova">
+              <select
+                value={pastaImportacao}
+                onChange={(evento) => setPastaImportacao(evento.target.value)}
+                disabled={importandoAgora}
+              >
+                <option value="">Sem pasta</option>
+                {pastas.map((pasta) => (
+                  <option key={pasta.id} value={pasta.id}>
+                    {pasta.nome}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={novaPasta}
+                onChange={(evento) => setNovaPasta(evento.target.value)}
+                placeholder="Nome da nova pasta (ex.: Acervo 2021)"
+                maxLength={60}
+                disabled={importandoAgora || criandoPasta}
+              />
+              <button
+                className="mini-btn"
+                type="button"
+                onClick={() => void criarPastaDestino()}
+                disabled={importandoAgora || criandoPasta}
+              >
+                {criandoPasta ? 'Criando...' : 'Criar pasta'}
+              </button>
+            </div>
+
+            {importandoAgora ? (
+              <div className="progress-card" style={{ marginTop: '12px' }}>
+                <div className="progress-top">
+                  <b>Progresso da importação</b>
+                  <strong>{percentualImportacao}%</strong>
+                </div>
+                <div className="progress-track">
+                  <div style={{ width: `${percentualImportacao}%` }} />
+                </div>
+                <p>
+                  {importProgresso
+                    ? `${importProgresso.feitos} de ${importProgresso.total} · ${importProgresso.arquivo}`
+                    : 'Preparando...'}
+                </p>
+              </div>
+            ) : null}
+
+            <div className="cloud-actions">
+              <button
+                className="primary"
+                onClick={() => void importarAgora()}
+                disabled={importandoAgora}
+              >
+                {importandoAgora ? 'Importando...' : 'Importar para a nuvem'}
+              </button>
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => setPrevia(null)}
+                disabled={importandoAgora}
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

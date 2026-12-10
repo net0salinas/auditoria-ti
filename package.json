@@ -15,6 +15,7 @@
     "empacotar": "npm run ui && electron-builder --win --x64",
     "empacotar:win7": "electron-builder --config electron-builder-win7.yml --win",
     "testar:nuvem": "node scripts/testar-nuvem.js",
+    "testar:importacao": "node scripts/testar-importacao.js",
     "testar:ui": "node scripts/copiar-ui.js && electron scripts/testar-ui.js"
   },
   "dependencies": {
