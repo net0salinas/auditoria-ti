@@ -83,6 +83,32 @@ create index if not exists auditoria_itens_auditoria_idx
 
 create index if not exists perfis_papel_idx on public.perfis (papel);
 
+-- Pastas para organizar as auditorias enviadas (ex.: "Dezembro 2026").
+create table if not exists public.pastas (
+  id        uuid primary key default gen_random_uuid(),
+  nome      text not null,
+  criado_por uuid references auth.users (id) on delete set null,
+  criado_em timestamptz not null default now()
+);
+
+create unique index if not exists pastas_nome_uk on public.pastas (lower(nome));
+
+alter table public.auditorias
+  add column if not exists pasta_id uuid references public.pastas (id) on delete set null;
+
+create index if not exists auditorias_pasta_idx on public.auditorias (pasta_id);
+
+create or replace view public.pastas_com_total
+with (security_invoker = true) as
+select
+  p.id,
+  p.nome,
+  p.criado_em,
+  count(a.id)::integer as total_auditorias
+from public.pastas p
+left join public.auditorias a on a.pasta_id = p.id
+group by p.id, p.nome, p.criado_em;
+
 -- 2. Visão com a auditoria mais recente de cada computador ------------------
 
 create or replace view public.ultimas_auditorias
@@ -141,6 +167,97 @@ revoke all on function public.marcar_senha_alterada() from public;
 revoke all on function public.marcar_senha_alterada() from anon;
 grant execute on function public.marcar_senha_alterada() to authenticated;
 
+-- Pastas: criação, renomeação e exclusão ------------------------------------
+
+create or replace function public.criar_pasta(p_nome text)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_nome text := btrim(coalesce(p_nome, ''));
+  v_id   uuid;
+begin
+  if length(v_nome) < 2 then
+    raise exception 'Informe um nome de pasta com pelo menos 2 caracteres.';
+  end if;
+  if length(v_nome) > 60 then
+    raise exception 'O nome da pasta deve ter no máximo 60 caracteres.';
+  end if;
+  if not exists (select 1 from public.perfis p where p.id = auth.uid() and p.ativo) then
+    raise exception 'Usuário sem perfil ativo.';
+  end if;
+
+  insert into public.pastas (nome, criado_por) values (v_nome, auth.uid())
+  returning id into v_id;
+
+  return v_id;
+exception
+  when unique_violation then
+    raise exception 'Já existe uma pasta com este nome.';
+end;
+$$;
+
+create or replace function public.renomear_pasta(p_id uuid, p_nome text)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_nome text := btrim(coalesce(p_nome, ''));
+begin
+  if public.meu_papel() not in ('admin', 'total') then
+    raise exception 'Somente administradores podem renomear pastas.';
+  end if;
+  if length(v_nome) < 2 then
+    raise exception 'Informe um nome de pasta com pelo menos 2 caracteres.';
+  end if;
+  if length(v_nome) > 60 then
+    raise exception 'O nome da pasta deve ter no máximo 60 caracteres.';
+  end if;
+
+  update public.pastas set nome = v_nome where id = p_id;
+  if not found then
+    raise exception 'Pasta não encontrada.';
+  end if;
+exception
+  when unique_violation then
+    raise exception 'Já existe uma pasta com este nome.';
+end;
+$$;
+
+create or replace function public.excluir_pasta(p_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if public.meu_papel() not in ('admin', 'total') then
+    raise exception 'Somente administradores podem excluir pastas.';
+  end if;
+
+  delete from public.pastas where id = p_id;
+  if not found then
+    raise exception 'Pasta não encontrada.';
+  end if;
+end;
+$$;
+
+revoke all on function public.criar_pasta(text) from public;
+revoke all on function public.criar_pasta(text) from anon;
+grant execute on function public.criar_pasta(text) to authenticated;
+
+revoke all on function public.renomear_pasta(uuid, text) from public;
+revoke all on function public.renomear_pasta(uuid, text) from anon;
+grant execute on function public.renomear_pasta(uuid, text) to authenticated;
+
+revoke all on function public.excluir_pasta(uuid) from public;
+revoke all on function public.excluir_pasta(uuid) from anon;
+grant execute on function public.excluir_pasta(uuid) to authenticated;
+
 -- 4. Segurança por linha (RLS) --------------------------------------------
 
 alter table public.auditorias enable row level security;
@@ -190,6 +307,29 @@ create policy perfis_atualizacao on public.perfis
     public.meu_papel() = 'total'
     or (public.meu_papel() = 'admin' and papel = 'tecnico')
   );
+
+-- Pastas: todos os usuários ativos leem e criam; admin e total renomeiam e excluem.
+alter table public.pastas enable row level security;
+
+drop policy if exists pastas_leitura on public.pastas;
+create policy pastas_leitura on public.pastas
+  for select to authenticated using (public.meu_papel() <> 'nenhum');
+
+drop policy if exists pastas_insercao on public.pastas;
+create policy pastas_insercao on public.pastas
+  for insert to authenticated
+  with check (public.meu_papel() <> 'nenhum' and criado_por = auth.uid());
+
+drop policy if exists pastas_atualizacao on public.pastas;
+create policy pastas_atualizacao on public.pastas
+  for update to authenticated
+  using (public.meu_papel() in ('admin', 'total'))
+  with check (public.meu_papel() in ('admin', 'total'));
+
+drop policy if exists pastas_exclusao on public.pastas;
+create policy pastas_exclusao on public.pastas
+  for delete to authenticated
+  using (public.meu_papel() in ('admin', 'total'));
 
 -- 5. Perfil automático ao criar usuário -----------------------------------
 
@@ -247,6 +387,8 @@ grant select, insert on public.auditoria_itens to authenticated;
 grant usage, select on sequence public.auditoria_itens_id_seq to authenticated;
 grant select on public.ultimas_auditorias to authenticated;
 grant select, update on public.perfis to authenticated;
+grant select, insert, update, delete on public.pastas to authenticated;
+grant select on public.pastas_com_total to authenticated;
 
 -- 7. Envio de uma auditoria (grava o cabeçalho e os itens de uma vez) ------
 
@@ -258,6 +400,7 @@ set search_path = public
 as $$
 declare
   v_hash   text := nullif(payload ->> 'hash', '');
+  v_pasta  uuid := nullif(payload ->> 'pastaId', '')::uuid;
   v_id     uuid;
   v_item   jsonb;
 begin
@@ -269,10 +412,14 @@ begin
     raise exception 'Usuário sem perfil ativo.';
   end if;
 
+  if v_pasta is not null and not exists (select 1 from public.pastas f where f.id = v_pasta) then
+    raise exception 'Pasta não encontrada.';
+  end if;
+
   insert into public.auditorias (
     hash, arquivo, computador, setor, usuario_execucao, execucao_elevada,
     data_hora_geracao, schema_version, relatorio, total_itens, aprovados,
-    em_atencao, reprovados, informativos, enviado_por
+    em_atencao, reprovados, informativos, enviado_por, pasta_id
   ) values (
     v_hash,
     payload ->> 'arquivo',
@@ -288,7 +435,8 @@ begin
     coalesce((payload ->> 'emAtencao')::integer, 0),
     coalesce((payload ->> 'reprovados')::integer, 0),
     coalesce((payload ->> 'informativos')::integer, 0),
-    auth.uid()
+    auth.uid(),
+    v_pasta
   )
   on conflict (hash) do nothing
   returning id into v_id;
@@ -320,24 +468,29 @@ grant execute on function public.registrar_auditoria(jsonb) to authenticated;
 
 -- 8. Dados consolidados para o dashboard ---------------------------------
 
-create or replace function public.dashboard_nuvem()
+create or replace function public.dashboard_nuvem(p_pasta uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = public
 as $$
-  with ultimas as (
+  with base as (
+    select *
+    from public.auditorias a
+    where p_pasta is null or a.pasta_id = p_pasta
+  ),
+  ultimas as (
     select distinct on (upper(a.computador))
       a.id, a.computador, a.setor, a.data_hora_geracao, a.usuario_execucao,
       a.execucao_elevada, a.arquivo, a.aprovados, a.em_atencao,
       a.reprovados, a.informativos
-    from public.auditorias a
+    from base a
     order by upper(a.computador), a.data_hora_geracao desc nulls last, a.criado_em desc
   )
   select jsonb_build_object(
     'gerado', now(),
-    'totalRelatorios', (select count(*) from public.auditorias),
+    'totalRelatorios', (select count(*) from base),
     'maquinas', coalesce((
       select jsonb_agg(jsonb_build_object(
         'computador', u.computador,

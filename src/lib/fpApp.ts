@@ -118,6 +118,14 @@ export type DadosNuvem = {
   maquinas?: MaquinaNuvem[];
 };
 
+export type Pasta = {
+  id: string;
+  nome: string;
+  total: number;
+};
+
+export type RespostaPastas = Resposta & { pastas?: Pasta[] };
+
 export type FpApp = {
   startAudit: (sector: string) => Promise<Resposta>;
   openReports: (where?: string) => Promise<Resposta>;
@@ -156,8 +164,12 @@ export type FpApp = {
     ativo?: boolean;
   }) => Promise<Resposta>;
   usuariosRedefinirSenha: (dados: { id: string; senha: string }) => Promise<Resposta>;
-  cloudUpload: () => Promise<RespostaEnvioNuvem>;
-  cloudDashboard: () => Promise<DadosNuvem>;
+  cloudUpload: (pastaId?: string) => Promise<RespostaEnvioNuvem>;
+  cloudDashboard: (pastaId?: string) => Promise<DadosNuvem>;
+  pastasListar: () => Promise<RespostaPastas>;
+  pastasCriar: (nome: string) => Promise<Resposta & { id?: string }>;
+  pastasRenomear: (dados: { id: string; nome: string }) => Promise<Resposta>;
+  pastasExcluir: (id: string) => Promise<Resposta>;
   onCloudProgress: (callback: (data: ProgressoNuvem) => void) => void;
   onSyncProgress: (callback: (data: ProgressoSincronizacao) => void) => void;
   onProgress: (callback: (data: ProgressoAuditoria) => void) => void;
@@ -204,6 +216,10 @@ const reserva: FpApp = {
   usuariosRedefinirSenha: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   cloudUpload: semAplicativo,
   cloudDashboard: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  pastasListar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  pastasCriar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  pastasRenomear: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  pastasExcluir: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   onCloudProgress: () => {},
   onSyncProgress: () => {},
   onProgress: () => {},

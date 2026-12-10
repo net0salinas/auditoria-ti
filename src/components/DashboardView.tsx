@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { fmtPct, formatDate, formatarNumero, pct } from '@/lib/format';
+import type { Pasta } from '@/lib/fpApp';
 import type { MaquinaResumo } from '@/lib/resumo';
 
 type Props = {
@@ -11,6 +12,9 @@ type Props = {
   errosArquivos: number;
   atualizadoEm: string;
   nuvem: { conectado: boolean; total: number; erro: string | null };
+  pastas: Pasta[];
+  pasta: string;
+  onPasta: (id: string) => void;
   carregando: boolean;
   erro: string | null;
   onAtualizar: () => void;
@@ -27,6 +31,9 @@ export default function DashboardView({
   errosArquivos,
   atualizadoEm,
   nuvem,
+  pastas,
+  pasta,
+  onPasta,
   carregando,
   erro,
   onAtualizar,
@@ -108,11 +115,13 @@ export default function DashboardView({
     [filtradas]
   );
 
-  const situacaoNuvem = nuvem.conectado
-    ? `${nuvem.total} na nuvem`
-    : nuvem.erro
-      ? 'nuvem indisponível'
-      : 'nuvem não conectada';
+  const situacaoNuvem = pastas.find((item) => item.id === pasta)?.nome
+    ? `pasta "${pastas.find((item) => item.id === pasta)?.nome}": ${nuvem.total} auditoria(s)`
+    : nuvem.conectado
+      ? `${nuvem.total} na nuvem`
+      : nuvem.erro
+        ? 'nuvem indisponível'
+        : 'nuvem não conectada';
 
   const rodape = carregando
     ? 'Atualizando indicadores a partir dos relatórios locais e da nuvem...'
@@ -152,6 +161,19 @@ export default function DashboardView({
           <p>Considera a auditoria mais recente de cada computador.</p>
         </div>
         <div className="filter-wrap">
+          <label htmlFor="dashboard-pasta">Pasta</label>
+          <select
+            id="dashboard-pasta"
+            value={pasta}
+            onChange={(evento) => onPasta(evento.target.value)}
+          >
+            <option value="">Todas as pastas</option>
+            {pastas.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.nome}
+              </option>
+            ))}
+          </select>
           <label htmlFor="dashboard-sector">Setor</label>
           <select
             id="dashboard-sector"

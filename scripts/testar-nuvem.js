@@ -72,6 +72,17 @@ global.fetch = async (url, opcoes = {}) => {
     return responder({ id: `auditoria-${envios}`, criado: envios === 1 });
   }
 
+  if (url.includes('/rest/v1/pastas_com_total')) {
+    return responder([
+      { id: 'pasta-2', nome: 'Filial Campinas', total_auditorias: 3 },
+      { id: 'pasta-1', nome: 'Dezembro 2026', total_auditorias: 12 }
+    ]);
+  }
+
+  if (url.endsWith('/rest/v1/rpc/criar_pasta')) return responder('pasta-3');
+  if (url.endsWith('/rest/v1/rpc/renomear_pasta')) return new Response(null, { status: 204 });
+  if (url.endsWith('/rest/v1/rpc/excluir_pasta')) return new Response(null, { status: 204 });
+
   if (url.endsWith('/rest/v1/rpc/dashboard_nuvem')) {
     return responder({
       gerado: '2026-12-10T10:00:00Z',
@@ -191,12 +202,13 @@ async function principal() {
 
   // 3. Envio.
   const arquivo = relatorioExemplo();
-  const envio = await nuvem.enviar(config, [{ rel: 'TI/auditoria.json', src: arquivo }]);
+  const envio = await nuvem.enviar(config, [{ rel: 'TI/auditoria.json', src: arquivo }], 'pasta-1');
   assert.deepStrictEqual(envio.enviados, ['TI/auditoria.json']);
   assert.strictEqual(envio.falhas.length, 0);
 
   const requisicaoEnvio = chamadas.filter((c) => c.url.endsWith('/rpc/registrar_auditoria')).at(-1);
   const payload = requisicaoEnvio.corpo.payload;
+  assert.strictEqual(payload.pastaId, 'pasta-1');
   assert.strictEqual(payload.totalItens, 4);
   assert.strictEqual(payload.aprovados, 1);
   assert.strictEqual(payload.emAtencao, 1);
@@ -205,14 +217,40 @@ async function principal() {
   assert.strictEqual(payload.hash.length, 64);
 
   // 4. Reenvio.
-  const repetido = await nuvem.enviar(config, [{ rel: 'TI/auditoria.json', src: arquivo }]);
+  const repetido = await nuvem.enviar(config, [{ rel: 'TI/auditoria.json', src: arquivo }], 'pasta-1');
   assert.deepStrictEqual(repetido.jaExistiam, ['TI/auditoria.json']);
 
+  // 4b. Pastas.
+  const pastas = await nuvem.listarPastas(config);
+  assert.deepStrictEqual(
+    pastas.map((pasta) => pasta.nome),
+    ['Dezembro 2026', 'Filial Campinas']
+  );
+  assert.strictEqual(pastas[0].total, 12);
+
+  const novaPasta = await nuvem.criarPasta(config, 'Janeiro 2027');
+  assert.strictEqual(novaPasta, 'pasta-3');
+  const pedidoCriacao = chamadas.filter((c) => c.url.endsWith('/rpc/criar_pasta')).at(-1);
+  assert.deepStrictEqual(pedidoCriacao.corpo, { p_nome: 'Janeiro 2027' });
+
+  await nuvem.renomearPasta(config, 'pasta-1', 'Dezembro 2026 - revisado');
+  const pedidoRenome = chamadas.filter((c) => c.url.endsWith('/rpc/renomear_pasta')).at(-1);
+  assert.deepStrictEqual(pedidoRenome.corpo, {
+    p_id: 'pasta-1',
+    p_nome: 'Dezembro 2026 - revisado'
+  });
+
+  await nuvem.excluirPasta(config, 'pasta-2');
+  const pedidoExclusao = chamadas.filter((c) => c.url.endsWith('/rpc/excluir_pasta')).at(-1);
+  assert.deepStrictEqual(pedidoExclusao.corpo, { p_id: 'pasta-2' });
+
   // 5. Dashboard.
-  const dashboard = await nuvem.dashboard(config);
+  const dashboard = await nuvem.dashboard(config, 'pasta-1');
   assert.strictEqual(dashboard.totalRelatorios, 3);
   assert.strictEqual(dashboard.maquinas[0].computador, 'FP-TI-01');
   assert.deepStrictEqual(dashboard.maquinas[0].falhas, ['Firewall Domain', 'Antivírus']);
+  const pedidoDashboard = chamadas.filter((c) => c.url.endsWith('/rpc/dashboard_nuvem')).at(-1);
+  assert.deepStrictEqual(pedidoDashboard.corpo, { p_pasta: 'pasta-1' });
 
   // 6. Administração.
   const usuarios = await nuvem.listarUsuarios(config);

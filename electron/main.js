@@ -570,9 +570,44 @@ ipcMain.handle('usuarios-atualizar', async (_evento, dados) => {
   }
 });
 
-ipcMain.handle('cloud-dashboard', async () => {
+ipcMain.handle('cloud-dashboard', async (_evento, pastaId) => {
   try {
-    return await nuvem.dashboard(config);
+    return await nuvem.dashboard(config, pastaId);
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('pastas-listar', async () => {
+  try {
+    return { ok: true, pastas: await nuvem.listarPastas(config) };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('pastas-criar', async (_evento, nome) => {
+  try {
+    const id = await nuvem.criarPasta(config, nome);
+    return { ok: true, id, message: 'Pasta criada.' };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('pastas-renomear', async (_evento, dados) => {
+  try {
+    await nuvem.renomearPasta(config, dados?.id, dados?.nome);
+    return { ok: true, message: 'Pasta renomeada.' };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('pastas-excluir', async (_evento, id) => {
+  try {
+    await nuvem.excluirPasta(config, id);
+    return { ok: true, message: 'Pasta excluída. As auditorias dela ficaram em "Sem pasta".' };
   } catch (erro) {
     return { ok: false, message: erro.message };
   }
@@ -670,7 +705,7 @@ async function copiarRelatoriosParaPasta(roots, files) {
   };
 }
 
-ipcMain.handle('cloud-upload', async () => {
+ipcMain.handle('cloud-upload', async (_evento, pastaId) => {
   if (nuvemEnviando) return { ok: false, message: 'Um envio já está em andamento.' };
   if (!nuvem.configurada(config)) {
     return { ok: false, message: 'Nuvem não configurada. Preencha "supabase.url" e "supabase.chave" em resources/config.json.' };
@@ -699,7 +734,7 @@ ipcMain.handle('cloud-upload', async () => {
       if (!relatorios.length) {
         textoNuvem = 'Nuvem: nenhum relatório JSON local para enviar.';
       } else {
-        const resultado = await nuvem.enviar(config, relatorios, enviarProgresso);
+        const resultado = await nuvem.enviar(config, relatorios, pastaId || null, enviarProgresso);
         enviados = resultado.enviados.length;
         jaExistiam = resultado.jaExistiam.length;
         falhas = resultado.falhas.length;

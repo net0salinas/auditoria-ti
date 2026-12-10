@@ -13,6 +13,8 @@ import {
   getFpApp,
   type Conta,
   type DadosNuvem,
+  type DashboardData,
+  type Pasta,
   type ProgressoNuvem,
   type Resposta
 } from '@/lib/fpApp';
@@ -173,48 +175,78 @@ export default function AppShell({
   const [sincronizando, setSincronizando] = useState(false);
   const [acaoEmAndamento, setAcaoEmAndamento] = useState<string | null>(null);
 
+  // Pastas da nuvem
+  const [pastas, setPastas] = useState<Pasta[]>([]);
+  const [pastaDashboard, setPastaDashboard] = useState('');
+  const pastaRef = useRef('');
+
   // Cada tela abre no topo, independente de onde o menu estava.
   const mainRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
   }, [pagina]);
 
-  const carregarDashboard = useCallback(async () => {
-    setCarregando(true);
-    setErroDashboard(null);
-    const app = getFpApp();
+  const carregarPastas = useCallback(async () => {
     try {
-      const [local, nuvem] = await Promise.all([
-        app.getDashboardData(),
-        conta.offline ? Promise.resolve({ ok: false, message: 'Sem conexão.' } as DadosNuvem) : app.cloudDashboard()
-      ]);
-
-      if (!local.ok) throw new Error(local.message || 'Não foi possível ler os relatórios.');
-
-      const locais = resumoLocal(local.data || {});
-      const remotas = nuvem.ok ? resumoNuvem(nuvem) : [];
-      setMaquinas(mesclarMaquinas(locais, remotas));
-      setTotalLocal(local.data?.totalRelatorios || 0);
-      setErrosArquivos(local.data?.erros?.length || 0);
-      setAtualizadoEm(
-        local.data?.gerado ? new Date(local.data.gerado).toLocaleString('pt-BR') : ''
-      );
-
-      if (nuvem.ok) {
-        setNuvemTotal(Number(nuvem.totalRelatorios) || 0);
-        setNuvemErro(null);
-      } else {
-        setNuvemTotal(0);
-        setNuvemErro(conta.offline ? null : nuvem.message || 'Não foi possível ler os dados da nuvem.');
-      }
-
-      setCarregado(true);
-    } catch (falha) {
-      setErroDashboard(falha instanceof Error ? falha.message : String(falha));
-    } finally {
-      setCarregando(false);
+      const resposta = await getFpApp().pastasListar();
+      if (resposta.ok) setPastas(resposta.pastas || []);
+    } catch {
+      // Sem conexão: mantém a lista atual.
     }
-  }, [conta.offline]);
+  }, []);
+
+  const carregarDashboard = useCallback(
+    async (pastaId?: string) => {
+      const filtro = typeof pastaId === 'string' ? pastaId : pastaRef.current;
+      setCarregando(true);
+      setErroDashboard(null);
+      const app = getFpApp();
+      try {
+        const nuvemPromessa: Promise<DadosNuvem> = conta.offline
+          ? Promise.resolve({ ok: false, message: 'Sem conexão.' })
+          : app.cloudDashboard(filtro || undefined);
+
+        // Ao filtrar por pasta, valem só as auditorias da nuvem: os relatórios
+        // locais ainda não têm pasta.
+        const localPromessa: Promise<Resposta & { data?: DashboardData }> = filtro
+          ? Promise.resolve({
+              ok: true,
+              data: { maquinas: [], totalRelatorios: 0, erros: [] } as DashboardData
+            })
+          : app.getDashboardData();
+
+        const [local, nuvem] = await Promise.all([localPromessa, nuvemPromessa]);
+
+        if (!local.ok) throw new Error(local.message || 'Não foi possível ler os relatórios.');
+
+        const locais = resumoLocal(local.data || {});
+        const remotas = nuvem.ok ? resumoNuvem(nuvem) : [];
+        setMaquinas(mesclarMaquinas(locais, remotas));
+        setTotalLocal(filtro ? 0 : local.data?.totalRelatorios || 0);
+        setErrosArquivos(local.data?.erros?.length || 0);
+        setAtualizadoEm(
+          local.data?.gerado ? new Date(local.data.gerado).toLocaleString('pt-BR') : ''
+        );
+
+        if (nuvem.ok) {
+          setNuvemTotal(Number(nuvem.totalRelatorios) || 0);
+          setNuvemErro(null);
+        } else {
+          setNuvemTotal(0);
+          setNuvemErro(
+            conta.offline ? null : nuvem.message || 'Não foi possível ler os dados da nuvem.'
+          );
+        }
+
+        setCarregado(true);
+      } catch (falha) {
+        setErroDashboard(falha instanceof Error ? falha.message : String(falha));
+      } finally {
+        setCarregando(false);
+      }
+    },
+    [conta.offline]
+  );
 
   const iniciado = useRef(false);
   useEffect(() => {
@@ -241,7 +273,8 @@ export default function AppShell({
     });
     app.onCloudProgress((dados) => setNuvemProgresso(dados));
     void carregarDashboard();
-  }, [carregarDashboard]);
+    void carregarPastas();
+  }, [carregarDashboard, carregarPastas]);
 
   const abrirPagina = (destino: Pagina) => setPagina(destino);
 
@@ -339,14 +372,21 @@ export default function AppShell({
     }
   }
 
-  async function enviarParaNuvem() {
+  function trocarPasta(id: string) {
+    pastaRef.current = id;
+    setPastaDashboard(id);
+    void carregarDashboard(id);
+  }
+
+  async function enviarParaNuvem(pastaId: string) {
     setNuvemEnviando(true);
     setNuvemResultado('');
     setNuvemProgresso(null);
     try {
-      const resposta = await getFpApp().cloudUpload();
+      const resposta = await getFpApp().cloudUpload(pastaId || undefined);
       setNuvemResultado(resposta.message || '');
-      if (resposta.ok) await carregarDashboard();
+      await carregarPastas();
+      await carregarDashboard(pastaRef.current);
     } catch (falha) {
       setNuvemResultado(`Erro: ${falha instanceof Error ? falha.message : String(falha)}`);
     } finally {
@@ -588,6 +628,9 @@ export default function AppShell({
               total: nuvemTotal,
               erro: nuvemErro
             }}
+            pastas={pastas}
+            pasta={pastaDashboard}
+            onPasta={trocarPasta}
             carregando={carregando}
             erro={erroDashboard}
             onAtualizar={() => void carregarDashboard()}
@@ -623,10 +666,12 @@ export default function AppShell({
         {pagina === 'cloud' && (
           <CloudView
             conta={conta}
+            pastas={pastas}
             enviando={nuvemEnviando}
             progresso={nuvemProgresso}
             resultado={nuvemResultado}
-            onEnviar={() => void enviarParaNuvem()}
+            onEnviar={(pastaId) => void enviarParaNuvem(pastaId)}
+            onAtualizarPastas={carregarPastas}
           />
         )}
 

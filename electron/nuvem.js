@@ -414,7 +414,7 @@ async function chamarAdministracao(config, corpo) {
   return resultado.dados;
 }
 
-function montarPayload(documento, arquivoRelativo, hash) {
+function montarPayload(documento, arquivoRelativo, hash, pastaId) {
   const resultados = Array.isArray(documento?.Resultados) ? documento.Resultados.filter(Boolean) : [];
   const contar = (alvo) =>
     resultados.filter((item) => String(item?.Status ?? '').trim().toUpperCase() === alvo).length;
@@ -422,6 +422,7 @@ function montarPayload(documento, arquivoRelativo, hash) {
   return {
     hash,
     arquivo: arquivoRelativo,
+    pastaId: pastaId || null,
     computador: limpar(documento?.Computador) || 'NAO IDENTIFICADO',
     setor: limpar(documento?.Setor) || null,
     usuarioExecucao: limpar(documento?.UsuarioExecucao) || null,
@@ -444,7 +445,7 @@ function montarPayload(documento, arquivoRelativo, hash) {
   };
 }
 
-async function enviar(config, arquivos, onProgress) {
+async function enviar(config, arquivos, pastaId, onProgress) {
   exigirConfiguracao(config);
   await garantirSessao(config);
 
@@ -456,7 +457,7 @@ async function enviar(config, arquivos, onProgress) {
       const conteudo = fs.readFileSync(arquivo.src);
       const hash = crypto.createHash('sha256').update(conteudo).digest('hex');
       const documento = JSON.parse(conteudo.toString('utf8').replace(/^\uFEFF/, ''));
-      const payload = montarPayload(documento, arquivo.rel, hash);
+      const payload = montarPayload(documento, arquivo.rel, hash, pastaId);
       const resposta = await chamarFuncao(config, 'registrar_auditoria', { payload });
       if (resposta && resposta.criado === false) resultado.jaExistiam.push(arquivo.rel);
       else resultado.enviados.push(arquivo.rel);
@@ -476,9 +477,9 @@ async function enviar(config, arquivos, onProgress) {
   return resultado;
 }
 
-async function dashboard(config) {
+async function dashboard(config, pastaId) {
   exigirConfiguracao(config);
-  const dados = await chamarFuncao(config, 'dashboard_nuvem', {});
+  const dados = await chamarFuncao(config, 'dashboard_nuvem', { p_pasta: pastaId || null });
   const maquinas = (Array.isArray(dados?.maquinas) ? dados.maquinas : []).map((maquina) => ({
     computador: String(maquina?.computador || ''),
     setor: String(maquina?.setor || ''),
@@ -535,6 +536,45 @@ async function atualizarUsuario(config, dados) {
   });
 }
 
+async function listarPastas(config) {
+  exigirConfiguracao(config);
+  const atual = await garantirSessao(config);
+  const { ok, status, dados } = await requisitar(
+    `${urlBase(config)}/rest/v1/pastas_com_total?select=id,nome,total_auditorias,criado_em`,
+    {
+      headers: {
+        apikey: chavePublica(config),
+        Authorization: `Bearer ${atual.accessToken}`
+      }
+    }
+  );
+  if (!ok) throw new Error(descreverErro(dados, status, 'Não foi possível listar as pastas'));
+
+  return (Array.isArray(dados) ? dados : [])
+    .map((pasta) => ({
+      id: String(pasta?.id || ''),
+      nome: String(pasta?.nome || ''),
+      total: Number(pasta?.total_auditorias) || 0
+    }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+async function criarPasta(config, nome) {
+  const id = await chamarFuncao(config, 'criar_pasta', { p_nome: String(nome || '').trim() });
+  return String(id || '');
+}
+
+async function renomearPasta(config, id, nome) {
+  await chamarFuncao(config, 'renomear_pasta', {
+    p_id: String(id || ''),
+    p_nome: String(nome || '').trim()
+  });
+}
+
+async function excluirPasta(config, id) {
+  await chamarFuncao(config, 'excluir_pasta', { p_id: String(id || '') });
+}
+
 module.exports = {
   situacao,
   entrar,
@@ -545,6 +585,10 @@ module.exports = {
   redefinirSenha,
   enviar,
   dashboard,
+  listarPastas,
+  criarPasta,
+  renomearPasta,
+  excluirPasta,
   listarUsuarios,
   criarUsuario,
   atualizarUsuario,

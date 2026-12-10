@@ -205,6 +205,19 @@ O Supabase Auth exige um e-mail por trás de cada conta. Para permitir nomes com
 Para dar um nome curto a quem já usa e-mail, crie o novo acesso em
 **Administração** (com o papel desejado) e desative a conta antiga.
 
+### Pastas
+
+Ao enviar, o aplicativo pede a pasta da nuvem que receberá as auditorias. Você
+pode escolher uma existente ou criar uma nova com o nome que quiser
+(ex.: "Dezembro 2026" ou "Filial Campinas").
+
+- Qualquer usuário ativo cria pastas.
+- Administrador e acesso total renomeiam e excluem. Excluir **não apaga
+  auditorias**: elas passam para "Sem pasta".
+- O dashboard tem o filtro **Pasta**, ao lado de **Setor**. Ao escolher uma pasta,
+  aparecem as auditorias da nuvem daquela pasta. Os relatórios que existem apenas
+  neste computador não têm pasta e não entram nesse filtro.
+
 ### Senha no primeiro acesso
 
 Toda conta criada pela tela **Administração** recebe uma senha provisória e é
