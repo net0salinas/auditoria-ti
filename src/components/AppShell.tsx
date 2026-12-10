@@ -2,14 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AuditView from './AuditView';
+import CloudView from './CloudView';
 import DashboardView from './DashboardView';
 import OfficeView from './OfficeView';
 import ReportsView from './ReportsView';
 import ToolsView from './ToolsView';
-import { getFpApp, type DashboardData, type Resposta } from '@/lib/fpApp';
+import {
+  getFpApp,
+  type DadosNuvem,
+  type ProgressoNuvem,
+  type Resposta,
+  type SituacaoNuvem
+} from '@/lib/fpApp';
+import { mesclarMaquinas, resumoLocal, resumoNuvem, type MaquinaResumo } from '@/lib/resumo';
 import { TOOL_META, type ToolKey } from '@/lib/tools';
 
-type Pagina = 'home' | 'audit' | 'reports' | 'tools' | 'office';
+type Pagina = 'home' | 'audit' | 'reports' | 'cloud' | 'tools' | 'office';
 
 const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   home: {
@@ -23,6 +31,10 @@ const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   reports: {
     titulo: 'Relatórios e dados',
     subtitulo: 'Acesse os arquivos gerados e os dados consolidados.'
+  },
+  cloud: {
+    titulo: 'Nuvem de auditorias',
+    subtitulo: 'Envie as auditorias para a base central e consulte o parque inteiro.'
   },
   tools: {
     titulo: 'Ferramentas de diagnóstico',
@@ -110,9 +122,22 @@ export default function AppShell() {
   const [pagina, setPagina] = useState<Pagina>('home');
 
   // Dashboard
-  const [dados, setDados] = useState<DashboardData | null>(null);
+  const [maquinas, setMaquinas] = useState<MaquinaResumo[]>([]);
+  const [carregado, setCarregado] = useState(false);
+  const [totalLocal, setTotalLocal] = useState(0);
+  const [errosArquivos, setErrosArquivos] = useState(0);
+  const [atualizadoEm, setAtualizadoEm] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [erroDashboard, setErroDashboard] = useState<string | null>(null);
+
+  // Nuvem
+  const [nuvemSituacao, setNuvemSituacao] = useState<SituacaoNuvem | null>(null);
+  const [nuvemEntrando, setNuvemEntrando] = useState(false);
+  const [nuvemEnviando, setNuvemEnviando] = useState(false);
+  const [nuvemProgresso, setNuvemProgresso] = useState<ProgressoNuvem | null>(null);
+  const [nuvemResultado, setNuvemResultado] = useState('');
+  const [nuvemErro, setNuvemErro] = useState<string | null>(null);
+  const [nuvemTotal, setNuvemTotal] = useState(0);
 
   // Auditoria
   const [setor, setSetor] = useState('8');
@@ -135,10 +160,39 @@ export default function AppShell() {
   const carregarDashboard = useCallback(async () => {
     setCarregando(true);
     setErroDashboard(null);
+    const app = getFpApp();
     try {
-      const resposta = await getFpApp().getDashboardData();
-      if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível ler os relatórios.');
-      setDados(resposta.data || {});
+      const situacao = await app.cloudStatus();
+      setNuvemSituacao(situacao);
+
+      const [local, nuvem] = await Promise.all([
+        app.getDashboardData(),
+        situacao.conectado ? app.cloudDashboard() : Promise.resolve({ ok: false } as DadosNuvem)
+      ]);
+
+      if (!local.ok) throw new Error(local.message || 'Não foi possível ler os relatórios.');
+
+      const locais = resumoLocal(local.data || {});
+      const remotas = nuvem.ok ? resumoNuvem(nuvem) : [];
+      setMaquinas(mesclarMaquinas(locais, remotas));
+      setTotalLocal(local.data?.totalRelatorios || 0);
+      setErrosArquivos(local.data?.erros?.length || 0);
+      setAtualizadoEm(
+        local.data?.gerado ? new Date(local.data.gerado).toLocaleString('pt-BR') : ''
+      );
+
+      if (nuvem.ok) {
+        setNuvemTotal(Number(nuvem.totalRelatorios) || 0);
+        setNuvemErro(null);
+      } else if (situacao.conectado) {
+        setNuvemTotal(0);
+        setNuvemErro(nuvem.message || 'Não foi possível ler os dados da nuvem.');
+      } else {
+        setNuvemTotal(0);
+        setNuvemErro(null);
+      }
+
+      setCarregado(true);
     } catch (falha) {
       setErroDashboard(falha instanceof Error ? falha.message : String(falha));
     } finally {
@@ -169,6 +223,7 @@ export default function AppShell() {
     app.onSyncProgress(({ phase, done, total }) => {
       setDicaSync(phase === 'scan' ? `Verificando ${done} de ${total}...` : `Copiando ${done} de ${total}...`);
     });
+    app.onCloudProgress((dados) => setNuvemProgresso(dados));
     void carregarDashboard();
   }, [carregarDashboard]);
 
@@ -268,6 +323,48 @@ export default function AppShell() {
     }
   }
 
+  async function entrarNaNuvem(email: string, senha: string): Promise<string | null> {
+    setNuvemEntrando(true);
+    setNuvemResultado('');
+    try {
+      const resposta = await getFpApp().cloudLogin(email, senha);
+      setNuvemSituacao(resposta);
+      if (!resposta.ok) return resposta.message || 'Não foi possível entrar na nuvem.';
+      await carregarDashboard();
+      return null;
+    } catch (falha) {
+      return falha instanceof Error ? falha.message : String(falha);
+    } finally {
+      setNuvemEntrando(false);
+    }
+  }
+
+  async function sairDaNuvem() {
+    try {
+      const resposta = await getFpApp().cloudLogout();
+      setNuvemSituacao(resposta);
+    } finally {
+      setNuvemProgresso(null);
+      setNuvemResultado('');
+      await carregarDashboard();
+    }
+  }
+
+  async function enviarParaNuvem() {
+    setNuvemEnviando(true);
+    setNuvemResultado('');
+    setNuvemProgresso(null);
+    try {
+      const resposta = await getFpApp().cloudUpload();
+      setNuvemResultado(resposta.message || '');
+      if (resposta.ok) await carregarDashboard();
+    } catch (falha) {
+      setNuvemResultado(`Erro: ${falha instanceof Error ? falha.message : String(falha)}`);
+    } finally {
+      setNuvemEnviando(false);
+    }
+  }
+
   function abrirRelatorios() {
     void executarAcao('relatorios', () => getFpApp().openReports('portable'));
   }
@@ -314,6 +411,12 @@ export default function AppShell() {
           onClick={() => abrirPagina('reports')}
         >
           <span>▤</span> Relatórios e exportações
+        </button>
+        <button
+          className={pagina === 'cloud' ? 'nav active' : 'nav'}
+          onClick={() => abrirPagina('cloud')}
+        >
+          <span>☁</span> Nuvem de auditorias
         </button>
 
         <div className="side-label group-label">FERRAMENTAS DE TI</div>
@@ -443,7 +546,7 @@ export default function AppShell() {
           </div>
           <div className="header-right">
             <span className="live">
-              <i /> Dados locais
+              <i /> {nuvemSituacao?.conectado ? 'Local + nuvem' : 'Dados locais'}
             </span>
             <span className="version">VERSÃO 1.11.0</span>
           </div>
@@ -451,7 +554,16 @@ export default function AppShell() {
 
         {pagina === 'home' && (
           <DashboardView
-            data={dados}
+            carregado={carregado}
+            maquinas={maquinas}
+            totalLocal={totalLocal}
+            errosArquivos={errosArquivos}
+            atualizadoEm={atualizadoEm}
+            nuvem={{
+              conectado: Boolean(nuvemSituacao?.conectado),
+              total: nuvemTotal,
+              erro: nuvemErro
+            }}
             carregando={carregando}
             erro={erroDashboard}
             onAtualizar={() => void carregarDashboard()}
@@ -481,6 +593,19 @@ export default function AppShell() {
             onAbrirRelatorios={abrirRelatorios}
             onAbrirPastaAplicativo={abrirRelatorios}
             onAbrirDesktop={abrirDesktop}
+          />
+        )}
+
+        {pagina === 'cloud' && (
+          <CloudView
+            situacao={nuvemSituacao}
+            entrando={nuvemEntrando}
+            enviando={nuvemEnviando}
+            progresso={nuvemProgresso}
+            resultado={nuvemResultado}
+            onEntrar={entrarNaNuvem}
+            onSair={sairDaNuvem}
+            onEnviar={() => void enviarParaNuvem()}
           />
         )}
 

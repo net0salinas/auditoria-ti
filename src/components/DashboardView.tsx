@@ -1,11 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { DashboardData } from '@/lib/fpApp';
-import { fmtPct, formatDate, formatarNumero, pct, statusOf } from '@/lib/format';
+import { fmtPct, formatDate, formatarNumero, pct } from '@/lib/format';
+import type { MaquinaResumo } from '@/lib/resumo';
 
 type Props = {
-  data: DashboardData | null;
+  carregado: boolean;
+  maquinas: MaquinaResumo[];
+  totalLocal: number;
+  errosArquivos: number;
+  atualizadoEm: string;
+  nuvem: { conectado: boolean; total: number; erro: string | null };
   carregando: boolean;
   erro: string | null;
   onAtualizar: () => void;
@@ -16,7 +21,12 @@ type Props = {
 const CORES = { aprovado: '#159765', atencao: '#d58a1d', reprovado: '#df4545' };
 
 export default function DashboardView({
-  data,
+  carregado,
+  maquinas,
+  totalLocal,
+  errosArquivos,
+  atualizadoEm,
+  nuvem,
   carregando,
   erro,
   onAtualizar,
@@ -25,43 +35,49 @@ export default function DashboardView({
 }: Props) {
   const [setor, setSetor] = useState('');
 
-  const maquinas = data?.maquinas ?? [];
   const filtradas = useMemo(
-    () => maquinas.filter((m) => !setor || m.setor === setor),
+    () => maquinas.filter((maquina) => !setor || maquina.setor === setor),
     [maquinas, setor]
   );
-  const linhas = useMemo(() => filtradas.flatMap((m) => m.resultados ?? []), [filtradas]);
 
-  const aprovado = linhas.filter((x) => statusOf(x) === 'APROVADO').length;
-  const atencao = linhas.filter((x) => statusOf(x) === 'ATENCAO').length;
-  const reprovado = linhas.filter((x) => statusOf(x) === 'REPROVADO').length;
-  const total = aprovado + atencao + reprovado;
+  const totais = useMemo(
+    () =>
+      filtradas.reduce(
+        (soma, maquina) => ({
+          aprovados: soma.aprovados + maquina.aprovados,
+          atencao: soma.atencao + maquina.atencao,
+          reprovados: soma.reprovados + maquina.reprovados
+        }),
+        { aprovados: 0, atencao: 0, reprovados: 0 }
+      ),
+    [filtradas]
+  );
 
-  const bom = pct(aprovado, total);
-  const medio = pct(atencao, total);
-  const ruim = pct(reprovado, total);
+  const total = totais.aprovados + totais.atencao + totais.reprovados;
+  const bom = pct(totais.aprovados, total);
+  const medio = pct(totais.atencao, total);
+  const ruim = pct(totais.reprovados, total);
 
   const topReprovacoes = useMemo(() => {
-    const porItem = new Map<string, Set<string>>();
-    for (const linha of linhas) {
-      if (statusOf(linha) !== 'REPROVADO') continue;
-      const chave = String(linha.Item || linha.Categoria || 'Verificação não identificada');
-      if (!porItem.has(chave)) porItem.set(chave, new Set());
-      porItem.get(chave)!.add(String(linha.Computador));
+    const porItem = new Map<string, number>();
+    for (const maquina of filtradas) {
+      for (const falha of maquina.falhas) {
+        porItem.set(falha, (porItem.get(falha) ?? 0) + 1);
+      }
     }
     return [...porItem]
-      .map(([nome, conjunto]) => ({
+      .map(([nome, quantidade]) => ({
         nome,
-        quantidade: conjunto.size,
-        valor: pct(conjunto.size, filtradas.length)
+        quantidade,
+        valor: pct(quantidade, filtradas.length)
       }))
       .sort((a, b) => b.valor - a.valor || b.quantidade - a.quantidade)
       .slice(0, 5);
-  }, [linhas, filtradas.length]);
+  }, [filtradas]);
 
   const setores = useMemo(
     () =>
-      [...new Set(maquinas.map((m) => m.setor).filter(Boolean))].sort((a, b) =>
+      [...new Set(maquinas.map((maquina) => maquina.setor).filter(Boolean))].sort((a, b) =>
         a.localeCompare(b, 'pt-BR')
       ),
     [maquinas]
@@ -69,31 +85,41 @@ export default function DashboardView({
 
   const gruposSetor = useMemo(() => {
     return (setor ? [setor] : setores).map((nomeSetor) => {
-      const grupo = maquinas.filter((m) => m.setor === nomeSetor);
-      const resultados = grupo.flatMap((m) => m.resultados ?? []);
-      const n = (status: string) => resultados.filter((x) => statusOf(x) === status).length;
-      const a = n('APROVADO');
-      const w = n('ATENCAO');
-      const f = n('REPROVADO');
-      return { setor: nomeSetor, maquinas: grupo.length, a, w, f, taxa: pct(f, a + w + f) };
+      const grupo = maquinas.filter((maquina) => maquina.setor === nomeSetor);
+      const somar = (campo: 'aprovados' | 'atencao' | 'reprovados') =>
+        grupo.reduce((soma, maquina) => soma + maquina[campo], 0);
+      const aprovados = somar('aprovados');
+      const atencao = somar('atencao');
+      const reprovados = somar('reprovados');
+      return {
+        setor: nomeSetor,
+        maquinas: grupo.length,
+        aprovados,
+        atencao,
+        reprovados,
+        taxa: pct(reprovados, aprovados + atencao + reprovados)
+      };
     });
   }, [maquinas, setores, setor]);
 
   const recentes = useMemo(
     () =>
-      [...filtradas]
-        .sort((a, b) => String(b.data).localeCompare(String(a.data)))
-        .slice(0, 7),
+      [...filtradas].sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 7),
     [filtradas]
   );
 
-  const atualizadoEm = data?.gerado ? new Date(data.gerado).toLocaleString('pt-BR') : '—';
+  const situacaoNuvem = nuvem.conectado
+    ? `${nuvem.total} na nuvem`
+    : nuvem.erro
+      ? 'nuvem indisponível'
+      : 'nuvem não conectada';
+
   const rodape = carregando
-    ? 'Atualizando indicadores a partir dos arquivos JSON locais...'
+    ? 'Atualizando indicadores a partir dos relatórios locais e da nuvem...'
     : erro
       ? `Não foi possível carregar os dados: ${erro}`
-      : data
-        ? `Dados atualizados em ${atualizadoEm} · ${data.totalRelatorios || 0} arquivo(s) de relatório · ${data.erros?.length || 0} arquivo(s) com erro de leitura.`
+      : carregado
+        ? `Dados atualizados em ${atualizadoEm || '—'} · ${totalLocal} relatório(s) local(is) · ${situacaoNuvem} · ${errosArquivos} com erro de leitura.`
         : 'Preparando leitura dos relatórios locais...';
 
   return (
@@ -106,7 +132,7 @@ export default function DashboardView({
             <br />
             <em>Conformidade para evoluir.</em>
           </h2>
-          <p>Indicadores consolidados a partir dos relatórios existentes neste dispositivo.</p>
+          <p>Indicadores consolidados a partir dos relatórios deste dispositivo e da nuvem.</p>
           <button className="primary" id="go-audit" onClick={onIrParaAuditoria}>
             ＋ Iniciar nova auditoria
           </button>
@@ -156,7 +182,7 @@ export default function DashboardView({
             <span>Computadores auditados</span>
             <i className="metric-icon blue">▣</i>
           </div>
-          <strong id="metric-machines">{data ? formatarNumero(filtradas.length) : '—'}</strong>
+          <strong id="metric-machines">{carregado ? formatarNumero(filtradas.length) : '—'}</strong>
           <small>Máquinas com auditoria registrada</small>
         </article>
         <article className="metric">
@@ -165,7 +191,7 @@ export default function DashboardView({
             <i className="metric-icon green">✓</i>
           </div>
           <strong className="green-text" id="metric-compliance">
-            {data ? fmtPct(pct(aprovado, total)) : '—'}
+            {carregado ? fmtPct(pct(totais.aprovados, total)) : '—'}
           </strong>
           <small>Verificações aprovadas</small>
         </article>
@@ -175,7 +201,7 @@ export default function DashboardView({
             <i className="metric-icon red">!</i>
           </div>
           <strong className="red-text" id="metric-failed">
-            {data ? formatarNumero(reprovado) : '—'}
+            {carregado ? formatarNumero(totais.reprovados) : '—'}
           </strong>
           <small>Itens reprovados no escopo atual</small>
         </article>
@@ -185,7 +211,7 @@ export default function DashboardView({
             <i className="metric-icon amber">△</i>
           </div>
           <strong className="amber-text" id="metric-attention">
-            {data ? formatarNumero(atencao) : '—'}
+            {carregado ? formatarNumero(totais.atencao) : '—'}
           </strong>
           <small>Precisam de validação da equipe</small>
         </article>
@@ -201,7 +227,7 @@ export default function DashboardView({
             <span className="mini-label">TOP 5</span>
           </div>
           <div id="failure-bars" className="chart-bars">
-            {!data && !erro ? (
+            {!carregado && !erro ? (
               <div className="empty-state">Carregando dados...</div>
             ) : erro ? (
               <div className="empty-state">
@@ -237,7 +263,7 @@ export default function DashboardView({
               className="donut"
               id="status-donut"
               style={
-                data
+                carregado
                   ? {
                       background: `conic-gradient(${CORES.aprovado} 0 ${bom}%,${CORES.atencao} ${bom}% ${bom + medio}%,${CORES.reprovado} ${bom + medio}% 100%)`
                     }
@@ -245,15 +271,17 @@ export default function DashboardView({
               }
             >
               <div>
-                <strong id="donut-value">{data ? fmtPct(pct(aprovado, total)) : '—'}</strong>
+                <strong id="donut-value">
+                  {carregado ? fmtPct(pct(totais.aprovados, total)) : '—'}
+                </strong>
                 <small>aprovado</small>
               </div>
             </div>
             <div className="legend-list" id="status-legend">
               {[
-                ['Aprovado', aprovado, CORES.aprovado],
-                ['Atenção', atencao, CORES.atencao],
-                ['Reprovado', reprovado, CORES.reprovado]
+                ['Aprovado', totais.aprovados, CORES.aprovado],
+                ['Atenção', totais.atencao, CORES.atencao],
+                ['Reprovado', totais.reprovados, CORES.reprovado]
               ].map(([nome, valor, cor]) => (
                 <div className="legend-item" key={String(nome)}>
                   <i style={{ background: String(cor) }} />
@@ -287,7 +315,7 @@ export default function DashboardView({
               </tr>
             </thead>
             <tbody id="sector-rows">
-              {!data ? (
+              {!carregado ? (
                 <tr>
                   <td colSpan={6} className="empty-state">
                     Aguardando relatórios.
@@ -300,10 +328,10 @@ export default function DashboardView({
                       <strong>{grupo.setor}</strong>
                     </td>
                     <td>{grupo.maquinas}</td>
-                    <td>{grupo.a}</td>
-                    <td>{grupo.w}</td>
+                    <td>{grupo.aprovados}</td>
+                    <td>{grupo.atencao}</td>
                     <td>
-                      <span className="red-text">{grupo.f}</span>
+                      <span className="red-text">{grupo.reprovados}</span>
                     </td>
                     <td>
                       <span
@@ -347,7 +375,7 @@ export default function DashboardView({
               </tr>
             </thead>
             <tbody id="recent-rows">
-              {!data ? (
+              {!carregado ? (
                 <tr>
                   <td colSpan={4} className="empty-state">
                     Aguardando relatórios.
@@ -355,11 +383,10 @@ export default function DashboardView({
                 </tr>
               ) : recentes.length ? (
                 recentes.map((maquina) => {
-                  const resultados = maquina.resultados ?? [];
-                  const f = resultados.filter((x) => statusOf(x) === 'REPROVADO').length;
-                  const w = resultados.filter((x) => statusOf(x) === 'ATENCAO').length;
-                  const label = f ? 'Reprovado' : w ? 'Atenção' : 'Conforme';
-                  const classe = f ? 'status-bad' : w ? 'status-warn' : 'status-ok';
+                  const reprovado = maquina.reprovados > 0;
+                  const atencao = maquina.atencao > 0;
+                  const label = reprovado ? 'Reprovado' : atencao ? 'Atenção' : 'Conforme';
+                  const classe = reprovado ? 'status-bad' : atencao ? 'status-warn' : 'status-ok';
                   return (
                     <tr key={`${maquina.computador}-${maquina.data}`}>
                       <td>

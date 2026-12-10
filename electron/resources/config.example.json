@@ -14,5 +14,9 @@
     "gateway": "10.0.5.253",
     "dnsPrimario": "10.0.5.14",
     "dnsSecundario": "8.8.8.8"
+  },
+  "supabase": {
+    "url": "https://seu-projeto.supabase.co",
+    "chave": "sb_publishable_substitua-por-sua-chave"
   }
 }

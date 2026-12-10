@@ -453,3 +453,68 @@ ipcMain.handle('repair-domain-trust', async () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Nuvem (Supabase). O login vale apenas enquanto o aplicativo estiver aberto;
+// nenhuma credencial ou token é gravado em disco.
+// ---------------------------------------------------------------------------
+const nuvem = require('./nuvem');
+let nuvemEnviando = false;
+
+ipcMain.handle('cloud-status', () => nuvem.situacao(config));
+
+ipcMain.handle('cloud-login', async (_evento, email, senha) => {
+  try {
+    const situacao = await nuvem.entrar(config, email, senha);
+    return { ...situacao, message: `Login realizado como ${situacao.email}.` };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('cloud-logout', () => nuvem.sair(config));
+
+ipcMain.handle('cloud-dashboard', async () => {
+  try {
+    return await nuvem.dashboard(config);
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('cloud-upload', async () => {
+  if (nuvemEnviando) return { ok: false, message: 'Um envio para a nuvem já está em andamento.' };
+  if (!nuvem.configurada(config)) {
+    return { ok: false, message: 'Nuvem não configurada. Preencha "supabase.url" e "supabase.chave" em resources/config.json.' };
+  }
+  nuvemEnviando = true;
+  const enviarProgresso = (dados) => {
+    if (win && !win.isDestroyed()) win.webContents.send('cloud-progress', dados);
+  };
+  try {
+    const { files } = syncTool.collectLocalReports([
+      path.join(portableRoot(), 'Relatorios'),
+      path.join(app.getPath('desktop'), 'Relatorios')
+    ]);
+    const relatorios = files.filter((arquivo) => arquivo.rel.toLowerCase().endsWith('.json'));
+    if (!relatorios.length) {
+      return { ok: false, message: 'Nenhum relatório local foi encontrado para enviar. Execute uma auditoria primeiro.' };
+    }
+    const resultado = await nuvem.enviar(config, relatorios, enviarProgresso);
+    let message = `Envio concluído.\n\nEnviados: ${resultado.enviados.length}\nJá existiam: ${resultado.jaExistiam.length}\nFalhas: ${resultado.falhas.length}`;
+    if (resultado.falhas.length) {
+      message += '\n\nPrimeiras falhas:\n' + resultado.falhas.slice(0, 5).map((falha) => `${falha.arquivo}: ${falha.mensagem}`).join('\n');
+    }
+    return {
+      ok: resultado.falhas.length === 0,
+      message,
+      enviados: resultado.enviados.length,
+      jaExistiam: resultado.jaExistiam.length,
+      falhas: resultado.falhas.length
+    };
+  } catch (erro) {
+    return { ok: false, message: `Falha no envio para a nuvem: ${erro.message}` };
+  } finally {
+    nuvemEnviando = false;
+  }
+});

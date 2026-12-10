@@ -107,6 +107,51 @@ npm run app:win7
 Esse comando baixa o Electron 22.3.27 na primeira execução e abre o aplicativo
 com ele, reproduzindo o ambiente do Windows 7.
 
+## Nuvem (Supabase)
+
+A nuvem é opcional: sem ela, o aplicativo continua funcionando só com os
+relatórios locais. Com ela, as auditorias de todos os técnicos ficam em um só
+lugar e o dashboard soma as duas origens.
+
+### 1. Criar as tabelas
+
+No projeto do Supabase, abra **Database → SQL Editor**, cole o conteúdo de
+`supabase/schema.sql` e execute. O script cria as tabelas, as permissões e as
+funções usadas pelo aplicativo. Pode ser executado novamente sem erro.
+
+### 2. Criar os logins dos técnicos
+
+Em **Authentication → Users → Add user**, cadastre o e-mail e a senha de cada
+técnico. Não é preciso confirmar o e-mail para uso interno.
+
+### 3. Configurar o aplicativo
+
+Em **Project Settings → API**, copie a *Project URL* e a chave *publishable* e
+preencha o arquivo local `electron/resources/config.json`:
+
+```json
+"supabase": {
+  "url": "https://referencia.supabase.co",
+  "chave": "sb_publishable_..."
+}
+```
+
+### 4. Enviar
+
+Abra o aplicativo, entre em **Nuvem de auditorias**, informe e-mail e senha e
+clique em **Enviar auditorias novas**. Só as auditorias ainda não enviadas são
+gravadas; as demais são ignoradas. Nada é apagado nem substituído.
+
+### Como o acesso é protegido
+
+- O login vale apenas enquanto o aplicativo estiver aberto; a senha e o token não
+  são gravados em disco.
+- A chave `publishable` é pública por natureza: quem tiver a chave, sem login,
+  não lê nem grava nada, porque o script SQL ativa a segurança por linha (RLS) e
+  libera o acesso apenas para usuários autenticados.
+- A chave `secret` (ou `service_role`) dá acesso total e **nunca** deve ser
+  colocada no aplicativo nem no repositório.
+
 ## Configuração local (obrigatória para a rede da empresa)
 
 Os valores internos (pastas de rede, domínio, gateway, DNS e faixas de IP aceitas)
@@ -152,6 +197,7 @@ auditoria-ti/
 ├── docs/                     Documentação técnica
 │   ├── fontes/               Fontes dos capítulos, diagramas e dados de demonstração
 │   └── publicados/           HTML, PDF, imagens e estilos finais
+├── supabase/                 Script SQL do banco (tabelas, permissões e funções)
 ├── scripts/                  Utilitários de build, execução e teste
 └── public/                   Imagens usadas pela interface
 ```
@@ -171,6 +217,12 @@ npx electron scripts/testar-ui.js
 ```
 
 As capturas ficam em `%TEMP%\opencode\smoke`.
+
+A integração com a nuvem é testada sem rede, simulando as respostas do Supabase:
+
+```bash
+npm run testar:nuvem
+```
 
 ## Observações de segurança
 

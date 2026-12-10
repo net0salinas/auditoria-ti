@@ -13,7 +13,9 @@
     "app:dev": "node scripts/app-dev.js",
     "app:win7": "npx --yes electron@22.3.27 electron-win7",
     "empacotar": "npm run ui && electron-builder --win --x64",
-    "empacotar:win7": "electron-builder --config electron-builder-win7.yml --win"
+    "empacotar:win7": "electron-builder --config electron-builder-win7.yml --win",
+    "testar:nuvem": "node scripts/testar-nuvem.js",
+    "testar:ui": "node scripts/copiar-ui.js && electron scripts/testar-ui.js"
   },
   "dependencies": {
     "next": "16.5.1",

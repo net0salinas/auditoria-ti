@@ -23,6 +23,12 @@ const exemplo = {
     gateway: '10.0.5.253',
     dnsPrimario: '10.0.5.14',
     dnsSecundario: '8.8.8.8'
+  },
+  // Nuvem (Supabase). O endereco tem o formato https://referencia.supabase.co.
+  // A chave e a publica (sb_publishable_...), protegida pelo login e pelas regras do banco.
+  supabase: {
+    url: '',
+    chave: ''
   }
 };
 
@@ -49,7 +55,8 @@ function carregar() {
             ...((local.rede || {}).pastasCompartilhadas || {})
           }
         },
-        auditoria: { ...exemplo.auditoria, ...(local.auditoria || {}) }
+        auditoria: { ...exemplo.auditoria, ...(local.auditoria || {}) },
+        supabase: { ...exemplo.supabase, ...(local.supabase || {}) }
       };
     } catch {
       // Tenta o próximo local.

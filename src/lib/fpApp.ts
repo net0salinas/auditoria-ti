@@ -54,6 +54,50 @@ export type DashboardData = {
 
 export type InfoAplicativo = { version: string; logo: string };
 
+export type SituacaoNuvem = {
+  ok: boolean;
+  message?: string;
+  configurada?: boolean;
+  conectado?: boolean;
+  email?: string;
+  usuarioId?: string;
+};
+
+export type ProgressoNuvem = {
+  feitos: number;
+  total: number;
+  enviados: number;
+  arquivo: string;
+};
+
+export type RespostaEnvioNuvem = Resposta & {
+  enviados?: number;
+  jaExistiam?: number;
+  falhas?: number;
+};
+
+export type MaquinaNuvem = {
+  computador: string;
+  setor: string;
+  data: string;
+  usuario: string;
+  elevada: boolean;
+  arquivo: string;
+  aprovados: number;
+  atencao: number;
+  reprovados: number;
+  informativos: number;
+  falhas: string[];
+};
+
+export type DadosNuvem = {
+  ok: boolean;
+  message?: string;
+  gerado?: string;
+  totalRelatorios?: number;
+  maquinas?: MaquinaNuvem[];
+};
+
 export type FpApp = {
   startAudit: (sector: string) => Promise<Resposta>;
   openReports: (where?: string) => Promise<Resposta>;
@@ -70,6 +114,12 @@ export type FpApp = {
   openNetworkFolder: (key: string) => Promise<Resposta>;
   repairDomainTrust: () => Promise<Resposta>;
   syncReports: () => Promise<Resposta>;
+  cloudStatus: () => Promise<SituacaoNuvem>;
+  cloudLogin: (email: string, senha: string) => Promise<SituacaoNuvem>;
+  cloudLogout: () => Promise<SituacaoNuvem>;
+  cloudUpload: () => Promise<RespostaEnvioNuvem>;
+  cloudDashboard: () => Promise<DadosNuvem>;
+  onCloudProgress: (callback: (data: ProgressoNuvem) => void) => void;
   onSyncProgress: (callback: (data: ProgressoSincronizacao) => void) => void;
   onProgress: (callback: (data: ProgressoAuditoria) => void) => void;
   onFinished: (callback: (data: Resposta) => void) => void;
@@ -104,6 +154,12 @@ const reserva: FpApp = {
   openNetworkFolder: semAplicativo,
   repairDomainTrust: semAplicativo,
   syncReports: semAplicativo,
+  cloudStatus: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR, configurada: false, conectado: false }),
+  cloudLogin: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  cloudLogout: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  cloudUpload: semAplicativo,
+  cloudDashboard: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  onCloudProgress: () => {},
   onSyncProgress: () => {},
   onProgress: () => {},
   onFinished: () => {},

@@ -1,4 +1,4 @@
-// Teste de fumaça da interface: abre o aplicativo real (Electron), percorre as
+﻿// Teste de fumaÃ§a da interface: abre o aplicativo real (Electron), percorre as
 // telas, registra erros de console e salva capturas de tela.
 // Uso: npx electron scripts/testar-ui.js
 const { app, BrowserWindow } = require('electron');
@@ -83,6 +83,16 @@ app.whenReady().then(async () => {
     await forcarQuadro(win);
     await capturar(win, '3-relatorios');
 
+    await win.webContents.executeJavaScript("document.querySelectorAll('.nav')[3].click()");
+    await pausa(500);
+    const tituloNuvem = await win.webContents.executeJavaScript("document.getElementById('page-title')?.textContent");
+    const temNuvem = await win.webContents.executeJavaScript("!!document.getElementById('cloud-page')");
+    const textoNuvem = await win.webContents.executeJavaScript(
+      "(document.getElementById('cloud-page')?.textContent || '').slice(0, 200)"
+    );
+    await forcarQuadro(win);
+    await capturar(win, '4-nuvem');
+
     const achouFerramenta = await win.webContents.executeJavaScript(`
       (() => {
         const alvo = [...document.querySelectorAll('.side-tool')].find((b) => b.textContent.includes('Firewall do Windows'));
@@ -91,11 +101,11 @@ app.whenReady().then(async () => {
       })()
     `);
     await pausa(700);
-    await capturar(win, '4-ferramenta');
+    await capturar(win, '5-ferramenta');
 
     await win.webContents.executeJavaScript("document.getElementById('run-tool-check')?.click()");
     await pausa(12000);
-    await capturar(win, '5-ferramenta-resultado');
+    await capturar(win, '6-ferramenta-resultado');
 
     const statusFerramenta = await win.webContents.executeJavaScript("document.getElementById('tool-status')?.textContent");
     const resultadoFerramenta = await win.webContents.executeJavaScript(
@@ -113,6 +123,9 @@ app.whenReady().then(async () => {
           temAuditoria,
           tituloRelatorios,
           temRelatorios,
+          tituloNuvem,
+          temNuvem,
+          textoNuvem,
           achouFerramenta,
           statusFerramenta,
           resultadoFerramenta,
