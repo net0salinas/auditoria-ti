@@ -141,6 +141,17 @@ ambiente das funções.
 Sem essa função, o login e o envio continuam funcionando; apenas a tela de
 Administração fica indisponível.
 
+Se a tela mostrar **"A função admin-usuarios não está publicada"**, confira:
+
+- o nome da função precisa ser exatamente `admin-usuarios` (com hífen);
+- o deploy precisa ter sido concluído (o painel mostra o status);
+- o teste abaixo deve responder `401` (função existe) em vez de `404`:
+
+```bash
+curl -i -X POST "https://SEU-PROJETO.supabase.co/functions/v1/admin-usuarios" \
+  -H "apikey: SUA_CHAVE_PUBLISHABLE" -H "Content-Type: application/json" -d "{}"
+```
+
 ### 4. Configurar o aplicativo
 
 Em **Project Settings → API**, copie a *Project URL* e a chave *publishable* e

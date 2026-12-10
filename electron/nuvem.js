@@ -58,7 +58,7 @@ async function requisitar(url, opcoes) {
   return { ok: resposta.ok, status: resposta.status, dados };
 }
 
-function descreverErro(dados, status, contexto) {
+function descreverErro(dados, status, contexto, dica404) {
   const detalhe =
     dados?.error_description ||
     dados?.msg ||
@@ -74,7 +74,8 @@ function descreverErro(dados, status, contexto) {
   if (status === 429) return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
   if (status === 401 || status === 403) return `${contexto}: acesso negado.${texto ? ` (${texto})` : ''}`;
   if (status === 404) {
-    return `${contexto}: recurso não encontrado. Confira o endereço do Supabase, se o script SQL foi executado e se a função admin-usuarios foi publicada.`;
+    if (dica404) return dica404;
+    return `${contexto}: recurso não encontrado. Confira o endereço do Supabase e se o script SQL foi executado.`;
   }
   return `${contexto}: ${texto || `erro ${status}`}`;
 }
@@ -293,7 +294,13 @@ async function chamarAdministracao(config, corpo) {
     await renovarSessao(config);
     resultado = await enviar();
   }
-  if (!resultado.ok) throw new Error(descreverErro(resultado.dados, resultado.status, 'Falha na administração'));
+  if (!resultado.ok) {
+    const dica404 =
+      resultado.status === 404
+        ? 'A função "admin-usuarios" não está publicada no seu projeto Supabase. No painel, abra Edge Functions → Deploy a new function → Via editor, use exatamente o nome admin-usuarios, cole o arquivo supabase/functions/admin-usuarios/index.ts e clique em Deploy.'
+        : undefined;
+    throw new Error(descreverErro(resultado.dados, resultado.status, 'Falha na administração', dica404));
+  }
   return resultado.dados;
 }
 
