@@ -362,3 +362,17 @@ os valores de rede foram substituídos por exemplos fictícios antes da publica�
 
 Uso interno corporativo. Todos os direitos reservados ao autor. Este repositório
 não concede licença de uso, cópia ou redistribuição a terceiros.
+
+### Histórico e download
+
+A tela **Histórico de auditorias** lista as auditorias da nuvem com filtros de
+período, setor, pasta e computador — útil para consultas antigas, como o primeiro
+semestre de 2021.
+
+- **Mover:** selecione uma ou mais auditorias e escolha a pasta de destino (ou
+  "Sem pasta").
+- **Baixar relatórios:** grava, na pasta escolhida, um JSON por auditoria (no
+  mesmo formato gerado pelo aplicativo) e uma planilha Auditorias_*.csv com
+  todos os itens. A estrutura fica SETOR\COMPUTADOR_DATA, e nenhum arquivo
+  existente é sobrescrito (usa sufixo _2, _3 quando necessário).
+- Limite de 200 auditorias por download.

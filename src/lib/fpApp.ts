@@ -126,6 +126,32 @@ export type Pasta = {
 
 export type RespostaPastas = Resposta & { pastas?: Pasta[] };
 
+export type AuditoriaLista = {
+  id: string;
+  data: string;
+  computador: string;
+  setor: string;
+  pastaId: string;
+  pastaNome: string;
+  aprovados: number;
+  atencao: number;
+  reprovados: number;
+  totalItens: number;
+  arquivo: string;
+};
+
+export type FiltroAuditorias = {
+  de?: string;
+  ate?: string;
+  setor?: string;
+  pastaId?: string;
+  computador?: string;
+  limite?: number;
+  offset?: number;
+};
+
+export type RespostaAuditorias = Resposta & { total?: number; itens?: AuditoriaLista[] };
+
 export type FpApp = {
   startAudit: (sector: string) => Promise<Resposta>;
   openReports: (where?: string) => Promise<Resposta>;
@@ -170,6 +196,9 @@ export type FpApp = {
   pastasCriar: (nome: string) => Promise<Resposta & { id?: string }>;
   pastasRenomear: (dados: { id: string; nome: string }) => Promise<Resposta>;
   pastasExcluir: (id: string) => Promise<Resposta>;
+  auditoriasListar: (filtros: FiltroAuditorias) => Promise<RespostaAuditorias>;
+  auditoriasMover: (dados: { ids: string[]; pastaId: string | null }) => Promise<Resposta>;
+  auditoriasBaixar: (ids: string[]) => Promise<Resposta & { baixadas?: number; arquivos?: number }>;
   onCloudProgress: (callback: (data: ProgressoNuvem) => void) => void;
   onSyncProgress: (callback: (data: ProgressoSincronizacao) => void) => void;
   onProgress: (callback: (data: ProgressoAuditoria) => void) => void;
@@ -220,6 +249,9 @@ const reserva: FpApp = {
   pastasCriar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   pastasRenomear: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   pastasExcluir: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  auditoriasListar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  auditoriasMover: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  auditoriasBaixar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   onCloudProgress: () => {},
   onSyncProgress: () => {},
   onProgress: () => {},

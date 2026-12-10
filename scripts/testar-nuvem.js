@@ -83,6 +83,61 @@ global.fetch = async (url, opcoes = {}) => {
   if (url.endsWith('/rest/v1/rpc/renomear_pasta')) return new Response(null, { status: 204 });
   if (url.endsWith('/rest/v1/rpc/excluir_pasta')) return new Response(null, { status: 204 });
 
+  if (url.endsWith('/rest/v1/rpc/listar_auditorias')) {
+    return responder({
+      total: 2,
+      itens: [
+        {
+          id: 'aud-1',
+          data: '2021-03-10T09:00:00-03:00',
+          computador: 'FP-TI-01',
+          setor: 'TI',
+          pastaId: 'pasta-1',
+          pastaNome: 'Dezembro 2026',
+          aprovados: 10,
+          atencao: 1,
+          reprovados: 1,
+          totalItens: 12,
+          arquivo: 'TI/x.json'
+        },
+        {
+          id: 'aud-2',
+          data: '2021-04-02T10:00:00-03:00',
+          computador: 'FP-RH-01',
+          setor: 'RH',
+          pastaId: null,
+          pastaNome: null,
+          aprovados: 8,
+          atencao: 0,
+          reprovados: 0,
+          totalItens: 8,
+          arquivo: 'RH/y.json'
+        }
+      ]
+    });
+  }
+
+  if (url.endsWith('/rest/v1/rpc/mover_auditorias')) return responder(2);
+
+  if (url.endsWith('/rest/v1/rpc/baixar_auditorias')) {
+    return responder([
+      {
+        id: 'aud-1',
+        computador: 'FP-TI-01',
+        setor: 'TI',
+        pasta: 'Dezembro 2026',
+        usuario: 'EXEMPLO\\tecnico',
+        elevada: true,
+        data: '2021-03-10T09:00:00-03:00',
+        schema: '1.0',
+        relatorio: 'FP-TI-01',
+        itens: [
+          { categoria: 'Rede', item: 'Firewall', status: 'APROVADO', detalhes: 'ok', dataHora: null }
+        ]
+      }
+    ]);
+  }
+
   if (url.endsWith('/rest/v1/rpc/dashboard_nuvem')) {
     return responder({
       gerado: '2026-12-10T10:00:00Z',
@@ -243,6 +298,37 @@ async function principal() {
   await nuvem.excluirPasta(config, 'pasta-2');
   const pedidoExclusao = chamadas.filter((c) => c.url.endsWith('/rpc/excluir_pasta')).at(-1);
   assert.deepStrictEqual(pedidoExclusao.corpo, { p_id: 'pasta-2' });
+
+  // 4c. Histórico: período, movimentação e download.
+  const lista = await nuvem.listarAuditorias(config, {
+    de: '2021-01-01',
+    ate: '2021-06-30',
+    limite: 50
+  });
+  assert.strictEqual(lista.total, 2);
+  assert.strictEqual(lista.itens[0].computador, 'FP-TI-01');
+  assert.strictEqual(lista.itens[1].pastaNome, '');
+  const pedidoLista = chamadas.filter((c) => c.url.endsWith('/rpc/listar_auditorias')).at(-1);
+  assert.deepStrictEqual(pedidoLista.corpo, {
+    p_de: '2021-01-01',
+    p_ate: '2021-06-30',
+    p_setor: null,
+    p_pasta: null,
+    p_computador: null,
+    p_limite: 50,
+    p_offset: 0
+  });
+
+  const movidas = await nuvem.moverAuditorias(config, ['aud-1', 'aud-2'], 'pasta-1');
+  assert.strictEqual(movidas, 2);
+  const pedidoMover = chamadas.filter((c) => c.url.endsWith('/rpc/mover_auditorias')).at(-1);
+  assert.deepStrictEqual(pedidoMover.corpo, { p_ids: ['aud-1', 'aud-2'], p_pasta: 'pasta-1' });
+
+  const baixadas = await nuvem.baixarAuditorias(config, ['aud-1']);
+  assert.strictEqual(baixadas.length, 1);
+  assert.strictEqual(baixadas[0].pasta, 'Dezembro 2026');
+  const pedidoBaixar = chamadas.filter((c) => c.url.endsWith('/rpc/baixar_auditorias')).at(-1);
+  assert.deepStrictEqual(pedidoBaixar.corpo, { p_ids: ['aud-1'] });
 
   // 5. Dashboard.
   const dashboard = await nuvem.dashboard(config, 'pasta-1');

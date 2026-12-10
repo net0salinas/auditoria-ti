@@ -575,6 +575,47 @@ async function excluirPasta(config, id) {
   await chamarFuncao(config, 'excluir_pasta', { p_id: String(id || '') });
 }
 
+async function listarAuditorias(config, filtros) {
+  const resposta = await chamarFuncao(config, 'listar_auditorias', {
+    p_de: filtros?.de || null,
+    p_ate: filtros?.ate || null,
+    p_setor: filtros?.setor || null,
+    p_pasta: filtros?.pastaId || null,
+    p_computador: filtros?.computador || null,
+    p_limite: Number(filtros?.limite) || 50,
+    p_offset: Number(filtros?.offset) || 0
+  });
+
+  const itens = (Array.isArray(resposta?.itens) ? resposta.itens : []).map((item) => ({
+    id: String(item?.id || ''),
+    data: String(item?.data || ''),
+    computador: String(item?.computador || ''),
+    setor: String(item?.setor || ''),
+    pastaId: String(item?.pastaId || ''),
+    pastaNome: String(item?.pastaNome || ''),
+    aprovados: Number(item?.aprovados) || 0,
+    atencao: Number(item?.atencao) || 0,
+    reprovados: Number(item?.reprovados) || 0,
+    totalItens: Number(item?.totalItens) || 0,
+    arquivo: String(item?.arquivo || '')
+  }));
+
+  return { total: Number(resposta?.total) || 0, itens };
+}
+
+async function moverAuditorias(config, ids, pastaId) {
+  return chamarFuncao(config, 'mover_auditorias', {
+    p_ids: Array.isArray(ids) ? ids : [],
+    p_pasta: pastaId || null
+  });
+}
+
+async function baixarAuditorias(config, ids) {
+  return chamarFuncao(config, 'baixar_auditorias', {
+    p_ids: Array.isArray(ids) ? ids : []
+  });
+}
+
 module.exports = {
   situacao,
   entrar,
@@ -589,6 +630,9 @@ module.exports = {
   criarPasta,
   renomearPasta,
   excluirPasta,
+  listarAuditorias,
+  moverAuditorias,
+  baixarAuditorias,
   listarUsuarios,
   criarUsuario,
   atualizarUsuario,

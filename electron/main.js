@@ -613,6 +613,180 @@ ipcMain.handle('pastas-excluir', async (_evento, id) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Histórico: listagem, movimentação entre pastas e download dos relatórios.
+// ---------------------------------------------------------------------------
+function nomeSeguro(texto) {
+  return (
+    String(texto || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'sem_nome'
+  );
+}
+
+function arquivoUnico(dir, base, extensao) {
+  let alvo = path.join(dir, `${base}${extensao}`);
+  let numero = 2;
+  while (fs.existsSync(alvo) && numero <= 999) {
+    alvo = path.join(dir, `${base}_${numero}${extensao}`);
+    numero += 1;
+  }
+  return alvo;
+}
+
+function csvCampo(valor) {
+  const texto = String(valor ?? '').replace(/\r?\n/g, ' ').trim();
+  return `"${texto.replace(/"/g, '""')}"`;
+}
+
+function partesData(valor) {
+  const data = valor ? new Date(valor) : null;
+  if (!data || Number.isNaN(data.getTime())) {
+    return { dia: 'sem-data', carimbo: 'semdata', legivel: '' };
+  }
+  const dois = (numero) => String(numero).padStart(2, '0');
+  return {
+    dia: `${data.getFullYear()}-${dois(data.getMonth() + 1)}-${dois(data.getDate())}`,
+    carimbo: `${data.getFullYear()}${dois(data.getMonth() + 1)}${dois(data.getDate())}_${dois(data.getHours())}${dois(data.getMinutes())}${dois(data.getSeconds())}`,
+    legivel: data.toLocaleString('pt-BR')
+  };
+}
+
+ipcMain.handle('auditorias-listar', async (_evento, filtros) => {
+  try {
+    return { ok: true, ...(await nuvem.listarAuditorias(config, filtros)) };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('auditorias-mover', async (_evento, dados) => {
+  const ids = Array.isArray(dados?.ids) ? dados.ids : [];
+  if (!ids.length) return { ok: false, message: 'Selecione ao menos uma auditoria.' };
+  try {
+    const quantidade = await nuvem.moverAuditorias(config, ids, dados?.pastaId || null);
+    const destino = dados?.pastaId ? 'para a pasta escolhida' : 'para "Sem pasta"';
+    return { ok: true, message: `${quantidade} auditoria(s) movida(s) ${destino}.` };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('auditorias-baixar', async (_evento, ids) => {
+  if (!Array.isArray(ids) || !ids.length) {
+    return { ok: false, message: 'Selecione ao menos uma auditoria para baixar.' };
+  }
+  if (ids.length > 200) {
+    return { ok: false, message: 'Selecione no máximo 200 auditorias por download.' };
+  }
+  try {
+    const dados = await nuvem.baixarAuditorias(config, ids);
+    if (!dados.length) return { ok: false, message: 'Nenhuma auditoria encontrada.' };
+
+    const escolhida = await dialog.showOpenDialog(win, {
+      title: 'Pasta onde salvar os relatórios',
+      buttonLabel: 'Salvar aqui',
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (escolhida.canceled || !escolhida.filePaths[0]) {
+      return { ok: true, cancelado: true, message: 'Download cancelado. Nenhum arquivo foi salvo.' };
+    }
+    const destino = escolhida.filePaths[0];
+
+    const linhas = [
+      ['Data', 'Computador', 'Setor', 'Pasta', 'Categoria', 'Item', 'Status', 'Detalhes']
+        .map(csvCampo)
+        .join(';')
+    ];
+    let arquivos = 0;
+
+    for (const auditoria of dados) {
+      const { dia, carimbo, legivel } = partesData(auditoria.data);
+      const setor = nomeSeguro(auditoria.setor || 'SEM SETOR').toUpperCase();
+      const pastaDestino = path.join(destino, setor, `${nomeSeguro(auditoria.computador)}_${dia}`);
+      fs.mkdirSync(pastaDestino, { recursive: true });
+
+      const itens = Array.isArray(auditoria.itens) ? auditoria.itens : [];
+      const contar = (status) =>
+        itens.filter((item) => String(item.status || '').toUpperCase() === status).length;
+
+      const documento = {
+        SchemaVersion: auditoria.schema || '1.0',
+        Relatorio: auditoria.relatorio || auditoria.computador,
+        DataHoraGeracao: auditoria.data,
+        Computador: auditoria.computador,
+        Setor: auditoria.setor,
+        UsuarioExecucao: auditoria.usuario,
+        ExecucaoElevada: Boolean(auditoria.elevada),
+        Resumo: {
+          Total: itens.length,
+          PorStatus: {
+            APROVADO: contar('APROVADO'),
+            INFORMATIVO: contar('INFORMATIVO'),
+            ATENCAO: contar('ATENCAO'),
+            REPROVADO: contar('REPROVADO')
+          }
+        },
+        Resultados: itens.map((item) => ({
+          DataHora: item.dataHora || auditoria.data,
+          Computador: auditoria.computador,
+          Setor: auditoria.setor,
+          UsuarioExecucao: auditoria.usuario,
+          Categoria: item.categoria,
+          Item: item.item,
+          Status: item.status,
+          Detalhes: item.detalhes
+        }))
+      };
+
+      const base = `Auditoria_${nomeSeguro(auditoria.relatorio || auditoria.computador)}_${carimbo}`;
+      fs.writeFileSync(
+        arquivoUnico(pastaDestino, base, '.json'),
+        JSON.stringify(documento, null, 2),
+        'utf8'
+      );
+      arquivos += 1;
+
+      for (const item of itens) {
+        linhas.push(
+          [
+            legivel,
+            auditoria.computador,
+            auditoria.setor,
+            auditoria.pasta || 'Sem pasta',
+            item.categoria,
+            item.item,
+            item.status,
+            item.detalhes
+          ]
+            .map(csvCampo)
+            .join(';')
+        );
+      }
+    }
+
+    const planilha = arquivoUnico(
+      destino,
+      `Auditorias_${partesData(new Date().toISOString()).carimbo}`,
+      '.csv'
+    );
+    fs.writeFileSync(planilha, '\uFEFF' + linhas.join('\r\n') + '\r\n', 'utf8');
+
+    return {
+      ok: true,
+      message: `Download concluído.\n\nAuditorias: ${dados.length}\nArquivos JSON: ${arquivos}\nPlanilha: ${path.basename(planilha)}\n\nDestino: ${destino}`,
+      baixadas: dados.length,
+      arquivos,
+      destino
+    };
+  } catch (erro) {
+    return { ok: false, message: `Falha no download: ${erro.message}` };
+  }
+});
+
 // Copia os relatórios locais para uma pasta escolhida (normalmente a da rede).
 // Somente adiciona arquivos novos: nunca sobrescreve nem exclui.
 async function copiarRelatoriosParaPasta(roots, files) {

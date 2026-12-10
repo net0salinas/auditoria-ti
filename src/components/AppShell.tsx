@@ -5,6 +5,7 @@ import AdminView from './AdminView';
 import AuditView from './AuditView';
 import CloudView from './CloudView';
 import DashboardView from './DashboardView';
+import HistoricoView from './HistoricoView';
 import MinhaContaView from './MinhaContaView';
 import OfficeView from './OfficeView';
 import ReportsView from './ReportsView';
@@ -21,7 +22,16 @@ import {
 import { mesclarMaquinas, resumoLocal, resumoNuvem, type MaquinaResumo } from '@/lib/resumo';
 import { TOOL_META, type ToolKey } from '@/lib/tools';
 
-type Pagina = 'home' | 'audit' | 'reports' | 'cloud' | 'tools' | 'office' | 'admin' | 'conta';
+type Pagina =
+  | 'home'
+  | 'audit'
+  | 'reports'
+  | 'historico'
+  | 'cloud'
+  | 'tools'
+  | 'office'
+  | 'admin'
+  | 'conta';
 
 const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   home: {
@@ -35,6 +45,10 @@ const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   reports: {
     titulo: 'Relatórios e dados',
     subtitulo: 'Acesse os arquivos gerados e os dados consolidados.'
+  },
+  historico: {
+    titulo: 'Histórico de auditorias',
+    subtitulo: 'Consulte por período, mova para uma pasta e baixe os relatórios.'
   },
   cloud: {
     titulo: 'Nuvem de auditorias',
@@ -443,6 +457,12 @@ export default function AppShell({
           <span>▤</span> Relatórios e exportações
         </button>
         <button
+          className={pagina === 'historico' ? 'nav active' : 'nav'}
+          onClick={() => abrirPagina('historico')}
+        >
+          <span>▦</span> Histórico de auditorias
+        </button>
+        <button
           className={pagina === 'cloud' ? 'nav active' : 'nav'}
           onClick={() => abrirPagina('cloud')}
         >
@@ -661,6 +681,10 @@ export default function AppShell({
             onAbrirPastaAplicativo={abrirRelatorios}
             onAbrirDesktop={abrirDesktop}
           />
+        )}
+
+        {pagina === 'historico' && (
+          <HistoricoView pastas={pastas} onPastasAtualizadas={carregarPastas} />
         )}
 
         {pagina === 'cloud' && (

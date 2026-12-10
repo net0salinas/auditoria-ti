@@ -258,6 +258,145 @@ revoke all on function public.excluir_pasta(uuid) from public;
 revoke all on function public.excluir_pasta(uuid) from anon;
 grant execute on function public.excluir_pasta(uuid) to authenticated;
 
+-- Histórico: listagem filtrada e download ---------------------------------
+
+create or replace function public.listar_auditorias(
+  p_de date default null,
+  p_ate date default null,
+  p_setor text default null,
+  p_pasta uuid default null,
+  p_computador text default null,
+  p_limite integer default 50,
+  p_offset integer default 0
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with filtro as (
+    select
+      a.id, a.data_hora_geracao, a.computador, a.setor, a.pasta_id,
+      a.aprovados, a.em_atencao, a.reprovados, a.total_itens, a.arquivo,
+      a.criado_em, f.nome as pasta_nome
+    from public.auditorias a
+    left join public.pastas f on f.id = a.pasta_id
+    where (p_de is null or a.data_hora_geracao::date >= p_de)
+      and (p_ate is null or a.data_hora_geracao::date <= p_ate)
+      and (p_setor is null or upper(a.setor) = upper(p_setor))
+      and (p_pasta is null or a.pasta_id = p_pasta)
+      and (p_computador is null or a.computador ilike '%' || p_computador || '%')
+  ),
+  pagina as (
+    select * from filtro
+    order by data_hora_geracao desc nulls last, criado_em desc
+    limit greatest(coalesce(p_limite, 50), 1)
+    offset greatest(coalesce(p_offset, 0), 0)
+  )
+  select jsonb_build_object(
+    'total', (select count(*) from filtro),
+    'itens', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id,
+        'data', p.data_hora_geracao,
+        'computador', p.computador,
+        'setor', p.setor,
+        'pastaId', p.pasta_id,
+        'pastaNome', p.pasta_nome,
+        'aprovados', p.aprovados,
+        'atencao', p.em_atencao,
+        'reprovados', p.reprovados,
+        'totalItens', p.total_itens,
+        'arquivo', p.arquivo
+      ) order by p.data_hora_geracao desc nulls last, p.criado_em desc)
+      from pagina p
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke all on function public.listar_auditorias(date, date, text, uuid, text, integer, integer) from public;
+revoke all on function public.listar_auditorias(date, date, text, uuid, text, integer, integer) from anon;
+grant execute on function public.listar_auditorias(date, date, text, uuid, text, integer, integer) to authenticated;
+
+-- Move auditorias para uma pasta (ou para "Sem pasta", com p_pasta nulo).
+-- SECURITY DEFINER porque a tabela não permite UPDATE direto, evitando que
+-- alguém altere outras colunas pela API.
+create or replace function public.mover_auditorias(p_ids uuid[], p_pasta uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd integer := 0;
+begin
+  if public.meu_papel() = 'nenhum' then
+    raise exception 'Usuário sem perfil ativo.';
+  end if;
+
+  if p_ids is null or array_length(p_ids, 1) is null then
+    return 0;
+  end if;
+
+  if p_pasta is not null and not exists (select 1 from public.pastas f where f.id = p_pasta) then
+    raise exception 'Pasta não encontrada.';
+  end if;
+
+  update public.auditorias
+  set pasta_id = p_pasta
+  where id = any (p_ids);
+
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end;
+$$;
+
+revoke all on function public.mover_auditorias(uuid[], uuid) from public;
+revoke all on function public.mover_auditorias(uuid[], uuid) from anon;
+grant execute on function public.mover_auditorias(uuid[], uuid) to authenticated;
+
+-- Devolve as auditorias com os itens, para reconstruir os arquivos no download.
+create or replace function public.baixar_auditorias(p_ids uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', a.id,
+    'hash', a.hash,
+    'arquivo', a.arquivo,
+    'computador', a.computador,
+    'setor', a.setor,
+    'pasta', f.nome,
+    'usuario', a.usuario_execucao,
+    'elevada', a.execucao_elevada,
+    'data', a.data_hora_geracao,
+    'schema', a.schema_version,
+    'relatorio', a.relatorio,
+    'itens', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'categoria', i.categoria,
+        'item', i.item,
+        'status', i.status,
+        'detalhes', i.detalhes,
+        'dataHora', i.data_hora
+      ) order by i.id)
+      from public.auditoria_itens i
+      where i.auditoria_id = a.id
+    ), '[]'::jsonb)
+  ) order by a.data_hora_geracao nulls last), '[]'::jsonb)
+  from public.auditorias a
+  left join public.pastas f on f.id = a.pasta_id
+  where a.id = any (coalesce(p_ids, array[]::uuid[]));
+$$;
+
+revoke all on function public.baixar_auditorias(uuid[]) from public;
+revoke all on function public.baixar_auditorias(uuid[]) from anon;
+grant execute on function public.baixar_auditorias(uuid[]) to authenticated;
+
 -- 4. Segurança por linha (RLS) --------------------------------------------
 
 alter table public.auditorias enable row level security;
