@@ -122,8 +122,10 @@ function situacao(config) {
     conectado: Boolean(sessao?.usuarioId),
     email: sessao?.email || '',
     nome: sessao?.nome || '',
+    login: sessao?.login || '',
     papel: sessao?.papel || '',
     ativo: sessao?.ativo !== false,
+    deveTrocarSenha: Boolean(sessao?.deveTrocarSenha),
     offline: Boolean(sessao?.offline)
   };
 }
@@ -172,7 +174,7 @@ async function buscarPerfil(config, id) {
   const atual = await garantirSessao(config);
   const alvo = id || atual.usuarioId;
   const { ok, status, dados } = await requisitar(
-    `${urlBase(config)}/rest/v1/perfis?select=nome,email,papel,ativo&id=eq.${encodeURIComponent(alvo)}&limit=1`,
+    `${urlBase(config)}/rest/v1/perfis?select=nome,email,login,papel,ativo,deve_trocar_senha&id=eq.${encodeURIComponent(alvo)}&limit=1`,
     {
       headers: {
         apikey: chavePublica(config),
@@ -215,9 +217,11 @@ async function entrar(config, identificador, senha) {
     throw new Error('Seu perfil está inativo. Fale com o administrador.');
   }
 
-  sessao.nome = perfil.nome || login;
+  sessao.nome = perfil.nome || alvo.email;
+  sessao.login = perfil.login || '';
   sessao.papel = perfil.papel || 'tecnico';
   sessao.ativo = true;
+  sessao.deveTrocarSenha = Boolean(perfil.deve_trocar_senha);
   return situacao(config);
 }
 
@@ -239,6 +243,7 @@ async function restaurar(config, salvo) {
     nome: salvo.nome || '',
     papel: salvo.papel || 'tecnico',
     ativo: true,
+    deveTrocarSenha: false,
     offline: false
   };
 
@@ -254,12 +259,15 @@ async function restaurar(config, salvo) {
       return { ok: true, conectado: false, message: 'Seu perfil está inativo.' };
     }
     sessao.nome = perfil.nome || sessao.email;
+    sessao.login = perfil.login || sessao.login || '';
     sessao.papel = perfil.papel || 'tecnico';
+    sessao.deveTrocarSenha = Boolean(perfil.deve_trocar_senha);
     return situacao(config);
   } catch (falha) {
     if (falha.codigo === 'rede') {
       // Sem internet: mantém a sessão lembrada para o técnico poder auditar.
       sessao.offline = true;
+      sessao.deveTrocarSenha = false;
       return {
         ...situacao(config),
         message: 'Sem conexão com a nuvem. Usando a sessão lembrada neste computador.'
@@ -273,6 +281,86 @@ async function restaurar(config, salvo) {
 function sair(config) {
   sessao = null;
   return situacao(config);
+}
+
+// Troca a senha do próprio usuário. Com senhaAtual preenchida, confere antes de
+// alterar (usado na tela Minha conta). No primeiro acesso ela é dispensada,
+// porque a senha acabou de ser informada no login.
+async function alterarSenha(config, dados) {
+  exigirConfiguracao(config);
+  const atual = await garantirSessao(config);
+  const nova = String(dados?.novaSenha || '');
+  const senhaAtual = String(dados?.senhaAtual || '');
+
+  if (nova.length < 8) throw new Error('A nova senha deve ter ao menos 8 caracteres.');
+  if (senhaAtual && senhaAtual === nova) {
+    throw new Error('A nova senha precisa ser diferente da senha atual.');
+  }
+
+  if (senhaAtual) {
+    const conferencia = await requisitar(`${urlBase(config)}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: chavePublica(config) },
+      body: JSON.stringify({ email: atual.email, password: senhaAtual })
+    });
+    if (!conferencia.ok) {
+      throw new Error(
+        conferencia.status === 400
+          ? 'Senha atual incorreta.'
+          : descreverErro(conferencia.dados, conferencia.status, 'Não foi possível confirmar a senha atual')
+      );
+    }
+  }
+
+  const troca = await requisitar(`${urlBase(config)}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: chavePublica(config),
+      Authorization: `Bearer ${atual.accessToken}`
+    },
+    body: JSON.stringify({ password: nova })
+  });
+  if (!troca.ok) {
+    throw new Error(descreverErro(troca.dados, troca.status, 'Não foi possível alterar a senha'));
+  }
+
+  // Renova a sessão com a nova senha: confirma a troca e atualiza os tokens.
+  const login = await requisitar(`${urlBase(config)}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: chavePublica(config) },
+    body: JSON.stringify({ email: atual.email, password: nova })
+  });
+  if (!login.ok) {
+    sessao = null;
+    throw new Error(
+      'Senha alterada, mas não foi possível renovar a sessão. Entre novamente com a nova senha.'
+    );
+  }
+
+  sessao = {
+    ...montarSessao(login.dados || {}, atual.email),
+    nome: atual.nome,
+    papel: atual.papel,
+    deveTrocarSenha: false
+  };
+
+  try {
+    await chamarFuncao(config, 'marcar_senha_alterada', {});
+  } catch {
+    // Se o script SQL não tiver a função, a senha já foi trocada; o próximo
+    // login volta a pedir a troca e o usuário pode repetir.
+  }
+
+  return situacao(config);
+}
+
+async function redefinirSenha(config, dados) {
+  return chamarAdministracao(config, {
+    acao: 'redefinir-senha',
+    id: String(dados?.id || ''),
+    senha: String(dados?.senha || '')
+  });
 }
 
 async function chamarFuncao(config, nome, corpo) {
@@ -422,6 +510,7 @@ async function listarUsuarios(config) {
     login: String(usuario?.login || ''),
     papel: String(usuario?.papel || 'tecnico'),
     ativo: Boolean(usuario?.ativo),
+    deveTrocarSenha: Boolean(usuario?.deve_trocar_senha),
     criadoEm: String(usuario?.criado_em || '')
   }));
 }
@@ -452,6 +541,8 @@ module.exports = {
   restaurar,
   sair,
   sessaoParaGuardar,
+  alterarSenha,
+  redefinirSenha,
   enviar,
   dashboard,
   listarUsuarios,

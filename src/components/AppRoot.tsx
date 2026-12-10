@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from './AppShell';
 import LoginScreen from './LoginScreen';
+import TrocarSenhaScreen from './TrocarSenhaScreen';
 import { getFpApp, type Conta } from '@/lib/fpApp';
 
 type Estado = 'iniciando' | 'deslogado' | 'logado';
@@ -70,6 +71,19 @@ export default function AppRoot() {
 
   if (estado === 'deslogado' || !conta) {
     return <LoginScreen configurada={configurada} aviso={aviso} onEntrar={entrar} />;
+  }
+
+  if (conta.deveTrocarSenha) {
+    return (
+      <TrocarSenhaScreen
+        conta={conta}
+        onConcluir={(atualizada) => {
+          setConta(atualizada);
+          setAviso('');
+        }}
+        onSair={() => void sair()}
+      />
+    );
   }
 
   return <AppShell conta={conta} aviso={aviso} onSair={() => void sair()} />;

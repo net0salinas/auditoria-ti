@@ -523,6 +523,27 @@ ipcMain.handle('auth-sair', () => {
   return nuvem.sair(config);
 });
 
+ipcMain.handle('auth-alterar-senha', async (_evento, dados) => {
+  try {
+    const resultado = await nuvem.alterarSenha(config, dados);
+    // A troca de senha renova os tokens: grava a sessão atualizada.
+    const paraGuardar = nuvem.sessaoParaGuardar();
+    if (paraGuardar) gravarSessao(paraGuardar);
+    return { ...resultado, message: 'Senha alterada com sucesso.' };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
+ipcMain.handle('usuarios-redefinir-senha', async (_evento, dados) => {
+  try {
+    await nuvem.redefinirSenha(config, dados);
+    return { ok: true, message: 'Senha redefinida. O usuário deverá trocá-la no próximo acesso.' };
+  } catch (erro) {
+    return { ok: false, message: erro.message };
+  }
+});
+
 ipcMain.handle('usuarios-listar', async () => {
   try {
     return { ok: true, usuarios: await nuvem.listarUsuarios(config) };

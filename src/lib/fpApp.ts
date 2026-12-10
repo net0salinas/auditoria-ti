@@ -63,8 +63,10 @@ export type Conta = {
   conectado?: boolean;
   email?: string;
   nome?: string;
+  login?: string;
   papel?: Papel | '';
   ativo?: boolean;
+  deveTrocarSenha?: boolean;
   offline?: boolean;
 };
 
@@ -75,6 +77,7 @@ export type UsuarioSistema = {
   login: string;
   papel: Papel;
   ativo: boolean;
+  deveTrocarSenha: boolean;
   criadoEm: string;
 };
 
@@ -135,6 +138,10 @@ export type FpApp = {
   authRestaurar: () => Promise<Conta>;
   authEntrar: (identificador: string, senha: string) => Promise<Conta>;
   authSair: () => Promise<Conta>;
+  authAlterarSenha: (dados: {
+    senhaAtual?: string;
+    novaSenha: string;
+  }) => Promise<Conta>;
   usuariosListar: () => Promise<RespostaUsuarios>;
   usuariosCriar: (dados: {
     nome: string;
@@ -148,6 +155,7 @@ export type FpApp = {
     papel?: Papel;
     ativo?: boolean;
   }) => Promise<Resposta>;
+  usuariosRedefinirSenha: (dados: { id: string; senha: string }) => Promise<Resposta>;
   cloudUpload: () => Promise<RespostaEnvioNuvem>;
   cloudDashboard: () => Promise<DadosNuvem>;
   onCloudProgress: (callback: (data: ProgressoNuvem) => void) => void;
@@ -189,9 +197,11 @@ const reserva: FpApp = {
   authRestaurar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR, conectado: false }),
   authEntrar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   authSair: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  authAlterarSenha: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   usuariosListar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   usuariosCriar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   usuariosAtualizar: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
+  usuariosRedefinirSenha: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   cloudUpload: semAplicativo,
   cloudDashboard: async () => ({ ok: false, message: MENSAGEM_NAVEGADOR }),
   onCloudProgress: () => {},

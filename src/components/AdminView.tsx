@@ -22,6 +22,9 @@ export default function AdminView({ conta }: Props) {
   const [senha, setSenha] = useState('');
   const [papel, setPapel] = useState<Papel>('tecnico');
   const [criando, setCriando] = useState(false);
+  const [senhaAlvo, setSenhaAlvo] = useState('');
+  const [senhaProvisoria, setSenhaProvisoria] = useState('');
+  const [redefinindo, setRedefinindo] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -77,6 +80,35 @@ export default function AdminView({ conta }: Props) {
       await carregar();
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : String(falha));
+    }
+  }
+
+  async function redefinirSenha(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setErro('');
+    setAviso('');
+    if (!senhaAlvo) {
+      setErro('Selecione o usuário.');
+      return;
+    }
+    setRedefinindo(true);
+    try {
+      const resposta = await getFpApp().usuariosRedefinirSenha({
+        id: senhaAlvo,
+        senha: senhaProvisoria
+      });
+      if (!resposta.ok) throw new Error(resposta.message || 'Não foi possível redefinir a senha.');
+      const alvo = usuarios.find((usuario) => usuario.id === senhaAlvo);
+      setAviso(
+        `Senha de ${alvo?.login || alvo?.email || 'usuário'} redefinida. Ele deverá trocá-la no próximo acesso.`
+      );
+      setSenhaProvisoria('');
+      setSenhaAlvo('');
+      await carregar();
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setRedefinindo(false);
     }
   }
 
@@ -187,6 +219,7 @@ export default function AdminView({ conta }: Props) {
                 <th>Usuário</th>
                 <th>Papel</th>
                 <th>Situação</th>
+                <th>Senha</th>
                 <th>Ações</th>
               </tr>
             </thead>
@@ -224,6 +257,11 @@ export default function AdminView({ conta }: Props) {
                       </span>
                     </td>
                     <td>
+                      <span className={`tag-papel ${usuario.deveTrocarSenha ? 'tag-pendente' : 'tag-tecnico'}`}>
+                        {usuario.deveTrocarSenha ? 'TROCA PENDENTE' : 'DEFINIDA'}
+                      </span>
+                    </td>
+                    <td>
                       <button
                         className="mini-btn"
                         disabled={!podeAlterar || ehVoce}
@@ -237,7 +275,7 @@ export default function AdminView({ conta }: Props) {
               })}
               {!carregando && usuarios.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="empty-state">
+                  <td colSpan={6} className="empty-state">
                     Nenhum usuário encontrado.
                   </td>
                 </tr>
@@ -251,6 +289,44 @@ export default function AdminView({ conta }: Props) {
             ? 'Você pode criar e alterar administradores e acessos totais.'
             : 'Administradores gerenciam apenas técnicos. Para promover alguém a administrador, use uma conta de acesso total.'}
         </p>
+
+        <form
+          className="cloud-form admin-form"
+          onSubmit={redefinirSenha}
+          style={{ marginTop: '22px' }}
+        >
+          <h3 className="subheading">Redefinir senha</h3>
+          <label htmlFor="senha-usuario">Usuário</label>
+          <select
+            id="senha-usuario"
+            value={senhaAlvo}
+            onChange={(evento) => setSenhaAlvo(evento.target.value)}
+            required
+          >
+            <option value="">Selecione...</option>
+            {usuarios.map((usuario) => (
+              <option key={usuario.id} value={usuario.id}>
+                {usuario.login || usuario.email}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="senha-provisoria">Senha provisória</label>
+          <input
+            id="senha-provisoria"
+            type="password"
+            minLength={8}
+            value={senhaProvisoria}
+            onChange={(evento) => setSenhaProvisoria(evento.target.value)}
+            placeholder="Mínimo de 8 caracteres"
+            required
+          />
+          <div className="cloud-actions">
+            <button className="primary" type="submit" disabled={redefinindo}>
+              {redefinindo ? 'Salvando...' : 'Redefinir senha'}
+            </button>
+            <span className="muted">O usuário será obrigado a trocar no próximo acesso.</span>
+          </div>
+        </form>
       </div>
     </section>
   );

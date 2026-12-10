@@ -198,6 +198,22 @@ O Supabase Auth exige um e-mail por trás de cada conta. Para permitir nomes com
 Para dar um nome curto a quem já usa e-mail, crie o novo acesso em
 **Administração** (com o papel desejado) e desative a conta antiga.
 
+### Senha no primeiro acesso
+
+Toda conta criada pela tela **Administração** recebe uma senha provisória e é
+obrigada a definir uma nova antes de usar o aplicativo.
+
+- Depois disso, a troca fica disponível em **Minha conta**, informando a senha
+  atual.
+- O administrador pode redefinir a senha em **Administração → Redefinir senha**.
+  A conta volta a exigir a troca no próximo acesso, e a tabela mostra
+  **Troca pendente** enquanto isso.
+- As senhas ficam apenas no Supabase Auth, com hash. Nem o aplicativo nem o banco
+  guardam a senha em texto.
+
+Ao criar um usuário, ele já aparece com **Troca pendente**; após definir a senha,
+passa a **Definida**.
+
 ### Papéis
 
 | Papel | Pode |

@@ -46,6 +46,14 @@ global.fetch = async (url, opcoes = {}) => {
     });
   }
 
+  if (url.endsWith('/auth/v1/user')) {
+    return responder({ id: 'usuario-1', email: 'ti.valdir@auditoria.local' });
+  }
+
+  if (url.endsWith('/rest/v1/rpc/marcar_senha_alterada')) {
+    return new Response(null, { status: 204 });
+  }
+
   if (url.includes('/rest/v1/perfis')) {
     return responder([
       {
@@ -53,7 +61,8 @@ global.fetch = async (url, opcoes = {}) => {
         email: 'ti.valdir@auditoria.local',
         login: 'ti.valdir',
         papel: 'total',
-        ativo: true
+        ativo: true,
+        deve_trocar_senha: true
       }
     ]);
   }
@@ -97,6 +106,7 @@ global.fetch = async (url, opcoes = {}) => {
             login: 'ti.valdir',
             papel: 'total',
             ativo: true,
+            deve_trocar_senha: true,
             criado_em: '2026-01-01T00:00:00Z'
           }
         ]
@@ -104,6 +114,7 @@ global.fetch = async (url, opcoes = {}) => {
     }
     if (corpo?.acao === 'criar') return responder({ ok: true, id: 'usuario-2' });
     if (corpo?.acao === 'atualizar') return responder({ ok: true });
+    if (corpo?.acao === 'redefinir-senha') return responder({ ok: true });
   }
 
   return responder({ message: `rota não esperada: ${url}` }, 404);
@@ -158,6 +169,25 @@ async function principal() {
   assert.strictEqual(conta.papel, 'total');
   assert.strictEqual(conta.nome, 'Técnico de Teste');
   assert.strictEqual(conta.email, 'ti.valdir@auditoria.local');
+  assert.strictEqual(conta.deveTrocarSenha, true);
+
+  // 2b. Troca de senha do primeiro acesso (sem informar a senha atual).
+  const aposTroca = await nuvem.alterarSenha(config, { novaSenha: 'senhaNova123' });
+  assert.strictEqual(aposTroca.deveTrocarSenha, false);
+  const trocaEnviada = chamadas.filter((c) => c.url.endsWith('/auth/v1/user')).at(-1);
+  assert.strictEqual(trocaEnviada.corpo.password, 'senhaNova123');
+  assert.strictEqual(trocaEnviada.headers.Authorization, 'Bearer token-de-teste');
+  assert.ok(chamadas.some((c) => c.url.endsWith('/rpc/marcar_senha_alterada')));
+
+  // 2c. Na tela Minha conta, a senha atual é conferida.
+  await assert.rejects(
+    () => nuvem.alterarSenha(config, { senhaAtual: 'errada', novaSenha: 'outraSenha123' }),
+    /Senha atual incorreta/
+  );
+  await assert.rejects(
+    () => nuvem.alterarSenha(config, { novaSenha: 'curta' }),
+    /ao menos 8 caracteres/
+  );
 
   // 3. Envio.
   const arquivo = relatorioExemplo();
@@ -190,6 +220,11 @@ async function principal() {
   assert.strictEqual(usuarios[0].papel, 'total');
   assert.strictEqual(usuarios[0].login, 'ti.valdir');
   assert.strictEqual(usuarios[0].ativo, true);
+  assert.strictEqual(usuarios[0].deveTrocarSenha, true);
+
+  await nuvem.redefinirSenha(config, { id: 'usuario-2', senha: 'provisoria123' });
+  const redefinicao = chamadas.filter((c) => c.url.endsWith('/admin-usuarios')).at(-1).corpo;
+  assert.deepStrictEqual(redefinicao, { acao: 'redefinir-senha', id: 'usuario-2', senha: 'provisoria123' });
 
   await nuvem.criarUsuario(config, {
     nome: 'Novo Técnico',

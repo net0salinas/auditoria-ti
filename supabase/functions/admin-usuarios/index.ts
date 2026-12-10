@@ -128,7 +128,7 @@ Deno.serve(async (requisicao) => {
     // A política de leitura já permite que admin e total vejam todos os perfis.
     const { data, error } = await clienteUsuario
       .from('perfis')
-      .select('id, nome, email, login, papel, ativo, criado_em')
+      .select('id, nome, email, login, papel, ativo, deve_trocar_senha, criado_em')
       .order('nome', { ascending: true });
     if (error) return responder({ ok: false, mensagem: error.message }, 400);
     return responder({ ok: true, usuarios: data ?? [] });
@@ -203,7 +203,7 @@ Deno.serve(async (requisicao) => {
     // O gatilho do banco cria o perfil como técnico; aqui ajustamos nome e papel.
     const { data: atualizados, error: erroAtualizacao } = await clienteUsuario
       .from('perfis')
-      .update({ nome: nome || null, papel, login: loginFinal })
+      .update({ nome: nome || null, papel, login: loginFinal, deve_trocar_senha: true })
       .eq('id', criado.user.id)
       .select('id');
 
@@ -298,6 +298,53 @@ Deno.serve(async (requisicao) => {
             'A alteração não foi permitida. Confira se o script supabase/schema.sql foi executado e se você tem permissão para alterar este usuário.',
         },
         403
+      );
+    }
+
+    return responder({ ok: true });
+  }
+
+  if (acao === 'redefinir-senha') {
+    const id = String(corpo?.id ?? '');
+    const senha = String(corpo?.senha ?? '');
+    if (!id) return responder({ ok: false, mensagem: 'Informe o usuário.' }, 400);
+    if (senha.length < 8) return responder({ ok: false, mensagem: 'A senha deve ter ao menos 8 caracteres.' }, 400);
+
+    const { data: alvo, error: erroAlvo } = await clienteUsuario
+      .from('perfis')
+      .select('papel')
+      .eq('id', id)
+      .maybeSingle();
+    if (erroAlvo) return responder({ ok: false, mensagem: erroAlvo.message }, 400);
+    if (!alvo) return responder({ ok: false, mensagem: 'Usuário não encontrado.' }, 404);
+    if (alvo.papel !== 'tecnico' && papelChamador !== 'total') {
+      return responder({ ok: false, mensagem: 'Somente o acesso total pode redefinir a senha de admin ou total.' }, 403);
+    }
+    if (!CHAVE_SERVICO) {
+      return responder(
+        {
+          ok: false,
+          mensagem:
+            'A chave de serviço não está disponível nesta função. Confira em Edge Functions > Secrets se SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY) existe.',
+        },
+        500
+      );
+    }
+
+    const admin = createClient(URL_SUPABASE, CHAVE_SERVICO);
+    const { error } = await admin.auth.admin.updateUserById(id, { password: senha });
+    if (error) return responder({ ok: false, mensagem: traduzir(error.message) }, 400);
+
+    // O usuário entra com a senha provisória e é obrigado a definir outra.
+    const { error: erroFlag } = await clienteUsuario
+      .from('perfis')
+      .update({ deve_trocar_senha: true, atualizado_em: new Date().toISOString() })
+      .eq('id', id);
+
+    if (erroFlag) {
+      return responder(
+        { ok: false, mensagem: `Senha alterada, mas não foi possível exigir a troca: ${erroFlag.message}` },
+        500
       );
     }
 

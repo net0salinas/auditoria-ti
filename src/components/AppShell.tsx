@@ -5,6 +5,7 @@ import AdminView from './AdminView';
 import AuditView from './AuditView';
 import CloudView from './CloudView';
 import DashboardView from './DashboardView';
+import MinhaContaView from './MinhaContaView';
 import OfficeView from './OfficeView';
 import ReportsView from './ReportsView';
 import ToolsView from './ToolsView';
@@ -18,7 +19,7 @@ import {
 import { mesclarMaquinas, resumoLocal, resumoNuvem, type MaquinaResumo } from '@/lib/resumo';
 import { TOOL_META, type ToolKey } from '@/lib/tools';
 
-type Pagina = 'home' | 'audit' | 'reports' | 'cloud' | 'tools' | 'office' | 'admin';
+type Pagina = 'home' | 'audit' | 'reports' | 'cloud' | 'tools' | 'office' | 'admin' | 'conta';
 
 const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   home: {
@@ -40,6 +41,10 @@ const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   admin: {
     titulo: 'Administração de usuários',
     subtitulo: 'Crie os logins dos técnicos e defina os papéis de acesso.'
+  },
+  conta: {
+    titulo: 'Minha conta',
+    subtitulo: 'Confira seus dados de acesso e altere a sua senha.'
   },
   tools: {
     titulo: 'Ferramentas de diagnóstico',
@@ -404,6 +409,12 @@ export default function AppShell({
             <span>♙</span> Administração
           </button>
         ) : null}
+        <button
+          className={pagina === 'conta' ? 'nav active' : 'nav'}
+          onClick={() => abrirPagina('conta')}
+        >
+          <span>⚙</span> Minha conta
+        </button>
 
         <div className="side-label group-label">FERRAMENTAS DE TI</div>
 
@@ -611,6 +622,8 @@ export default function AppShell({
         )}
 
         {pagina === 'admin' && conta.papel !== 'tecnico' ? <AdminView conta={conta} /> : null}
+
+        {pagina === 'conta' && <MinhaContaView conta={conta} />}
 
         {pagina === 'tools' && <ToolsView key={ferramenta ?? 'nenhuma'} tool={ferramenta} />}
 

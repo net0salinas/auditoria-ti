@@ -66,3 +66,8 @@ footer span:last-child{color:#a3afbd;font-size:9px}
 .login-card .primary{width:100%;padding:12px 17px}
 .cloud-actions .primary:disabled,
 .admin-form .primary:disabled{opacity:.6;cursor:wait}
+
+/* Senha */
+.tag-pendente{background:#fff4e5;color:#9a5b00}
+.cloud-form select{height:38px;border:1px solid var(--line);border-radius:9px;padding:0 10px;font-size:12px;font-family:inherit;background:#fff;color:var(--navy)}
+.login-card .text-button{font-size:10px}

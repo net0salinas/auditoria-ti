@@ -66,6 +66,12 @@ alter table public.perfis add column if not exists login text;
 create unique index if not exists perfis_login_uk
   on public.perfis (lower(login)) where login is not null;
 
+-- Troca de senha obrigatória no primeiro acesso.
+-- A coluna nasce falsa para não obrigar quem já usa o aplicativo; contas novas
+-- passam a usar o padrão verdadeiro a partir de agora.
+alter table public.perfis add column if not exists deve_trocar_senha boolean not null default false;
+alter table public.perfis alter column deve_trocar_senha set default true;
+
 create index if not exists auditorias_computador_data_idx
   on public.auditorias (upper(computador), data_hora_geracao desc);
 
@@ -117,6 +123,23 @@ $$;
 revoke all on function public.meu_papel() from public;
 revoke all on function public.meu_papel() from anon;
 grant execute on function public.meu_papel() to authenticated;
+
+-- Marca que o usuário já definiu a própria senha. SECURITY DEFINER porque o
+-- técnico não tem permissão de alterar a própria linha em perfis (só o papel).
+create or replace function public.marcar_senha_alterada()
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.perfis
+  set deve_trocar_senha = false, atualizado_em = now()
+  where id = auth.uid();
+$$;
+
+revoke all on function public.marcar_senha_alterada() from public;
+revoke all on function public.marcar_senha_alterada() from anon;
+grant execute on function public.marcar_senha_alterada() to authenticated;
 
 -- 4. Segurança por linha (RLS) --------------------------------------------
 
