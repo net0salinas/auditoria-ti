@@ -327,24 +327,40 @@ if (-not ($Rows | Where-Object { $_.Categoria -eq 'Servico para revisao' })) {
     Add-Finding 'Servicos' 'Servicos automaticos' 'APROVADO' 'Nenhum servico automatico fora dos locais comuns ou com nome associado a acesso remoto foi sinalizado pela regra inicial.'
 }
 
-Set-AuditProgress -Percent 52 -Activity 'Auditoria de TI - Farma Ponte' -Status 'Etapa 5/9: consultando Windows Update'
-# 5. Windows Update: consulta atualizacoes aplicaveis nao instaladas.
+Set-AuditProgress -Percent 52 -Activity 'Auditoria de TI - Farma Ponte' -Status 'Etapa 5/9: verificando historico de atualizacoes'
+# 5. Windows Update: o Windows 7 nao recebe mais atualizacoes da Microsoft.
+# Consultar o servico de atualizacao pode demorar muitos minutos e sempre
+# encontra pendencias que nao podem ser aplicadas. Em vez disso, registra o
+# historico local. O item e informativo: nao altera a conformidade.
 try {
-    $session = New-Object -ComObject Microsoft.Update.Session
-    $searcher = $session.CreateUpdateSearcher()
-    $searchResult = $searcher.Search("IsInstalled=0 and IsHidden=0")
-    $pending = @()
-    for ($i = 0; $i -lt $searchResult.Updates.Count; $i++) {
-        $u = $searchResult.Updates.Item($i)
-        $pending += $u.Title
+    $ultimaAtualizacao = $null
+    $hotfixes = @(Get-WmiObject -Class Win32_QuickFixEngineering -ErrorAction SilentlyContinue)
+    $comData = @($hotfixes | Where-Object { $_.InstalledOn -ne $null } | Sort-Object InstalledOn -Descending)
+    if ($comData.Count -gt 0) { $ultimaAtualizacao = $comData[0].InstalledOn }
+
+    $servicoUpdate = Get-WmiObject -Class Win32_Service -Filter "Name='wuauserv'" -ErrorAction SilentlyContinue
+    if ($servicoUpdate) { $estadoServico = $servicoUpdate.State } else { $estadoServico = 'nao localizado' }
+
+    $reiniciarPendente = $false
+    $chavesReinicio = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired',
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending',
+        'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations'
+    )
+    foreach ($chave in $chavesReinicio) {
+        if (Test-Path $chave) { $reiniciarPendente = $true }
     }
-    if ($pending.Count) {
-        Add-Finding 'Windows Update' 'Atualizacoes pendentes' 'ATENCAO' ($pending -join ' | ')
+
+    if ($ultimaAtualizacao) {
+        $dataTexto = ([datetime]$ultimaAtualizacao).ToString('dd/MM/yyyy')
     } else {
-        Add-Finding 'Windows Update' 'Atualizacoes pendentes' 'APROVADO' 'A consulta do Windows Update nao retornou atualizacoes aplicaveis pendentes.'
+        $dataTexto = 'nao localizada'
     }
+    if ($reiniciarPendente) { $reiniciarTexto = 'sim' } else { $reiniciarTexto = 'nao' }
+
+    Add-Finding 'Windows Update' 'Historico de atualizacoes' 'INFORMATIVO' ("Ultima atualizacao instalada: {0}. Servico de atualizacao: {1}. Reinicializacao pendente: {2}. O Windows 7 nao recebe mais atualizacoes." -f $dataTexto, $estadoServico, $reiniciarTexto)
 } catch {
-    Add-Finding 'Windows Update' 'Consulta de atualizacoes' 'ATENCAO' "Nao foi possivel consultar o Windows Update: $($_.Exception.Message)"
+    Add-Finding 'Windows Update' 'Historico de atualizacoes' 'INFORMATIVO' "Nao foi possivel ler o historico local de atualizacoes: $($_.Exception.Message)"
 }
 
 Set-AuditProgress -Percent 64 -Activity 'Auditoria de TI - Farma Ponte' -Status 'Etapa 6/9: verificando configuracao de rede'

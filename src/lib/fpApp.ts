@@ -398,7 +398,7 @@ const reserva: FpApp = {
   onSyncProgress: () => {},
   onProgress: () => {},
   onFinished: () => {},
-  getInfo: async () => ({ version: '1.12.1', logo: '/logo-farma-ponte.png' })
+  getInfo: async () => ({ version: '1.12.2', logo: '/logo-farma-ponte.png' })
 };
 
 export function getFpApp(): FpApp {

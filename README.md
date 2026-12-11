@@ -5,12 +5,22 @@ Aplicativo portátil de auditoria de computadores. A interface foi convertida pa
 (PowerShell, pastas do Windows, relatórios e sincronização com a rede), sem perda
 de funcionalidades.
 
-- Versão: **1.12.1**
+- Versão: **1.12.2**
 - Plataforma: Windows 10/11 (interface Next.js). Para Windows 7/8/8.1 existe a
   versão com a interface original em `electron-win7/` — veja a seção específica.
 - Funciona a partir de um pendrive, sem instalação.
 
 ## Novidades
+
+### 1.12.2
+
+- **Windows 7:** a verificação do Windows Update deixou de consultar o serviço
+  online (que demorava minutos e sempre encontrava pendências impossíveis de
+  aplicar). Agora lê o histórico local — última atualização instalada, estado do
+  serviço e reinicialização pendente — em segundos, como item informativo.
+- **Windows 10/11:** a consulta ao Windows Update passou a rodar em segundo plano
+  com limite de 60 segundos. Se demorar mais, a auditoria continua e o relatório
+  registra o aviso, em vez de travar na etapa 5.
 
 ### 1.12.1
 

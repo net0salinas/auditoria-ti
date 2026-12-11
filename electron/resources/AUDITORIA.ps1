@@ -331,23 +331,43 @@ if (-not ($Rows | Where-Object { $_.Categoria -eq 'Servico para revisao' })) {
 }
 
 Set-AuditProgress -Percent 52 -Activity 'Auditoria de TI - Farma Ponte' -Status 'Etapa 5/9: consultando Windows Update'
-# 5. Windows Update: consulta atualizacoes aplicaveis nao instaladas.
+# 5. Windows Update: a consulta ao servico de atualizacao depende da internet e
+# pode demorar muitos minutos. Ela roda em segundo plano com limite de 60
+# segundos, para nao travar o restante da auditoria.
+$pending = @()
+$updateFalhou = ''
+$updateDemorou = $false
+$job = $null
 try {
-    $session = New-Object -ComObject Microsoft.Update.Session
-    $searcher = $session.CreateUpdateSearcher()
-    $searchResult = $searcher.Search("IsInstalled=0 and IsHidden=0")
-    $pending = @()
-    for ($i = 0; $i -lt $searchResult.Updates.Count; $i++) {
-        $u = $searchResult.Updates.Item($i)
-        $pending += $u.Title
+    $job = Start-Job -ScriptBlock {
+        $session = New-Object -ComObject Microsoft.Update.Session
+        $searcher = $session.CreateUpdateSearcher()
+        $searchResult = $searcher.Search("IsInstalled=0 and IsHidden=0")
+        $titulos = @()
+        for ($i = 0; $i -lt $searchResult.Updates.Count; $i++) {
+            $titulos += $searchResult.Updates.Item($i).Title
+        }
+        $titulos
     }
-    if ($pending.Count) {
-        Add-Finding 'Windows Update' 'Atualizacoes pendentes' 'ATENCAO' ($pending -join ' | ')
+    if (Wait-Job -Job $job -Timeout 60) {
+        $pending = @(Receive-Job -Job $job -ErrorAction Stop)
     } else {
-        Add-Finding 'Windows Update' 'Atualizacoes pendentes' 'APROVADO' 'A consulta do Windows Update nao retornou atualizacoes aplicaveis pendentes.'
+        $updateDemorou = $true
+        Stop-Job -Job $job -ErrorAction SilentlyContinue
     }
 } catch {
-    Add-Finding 'Windows Update' 'Consulta de atualizacoes' 'ATENCAO' "Nao foi possivel consultar o Windows Update: $($_.Exception.Message)"
+    $updateFalhou = $_.Exception.Message
+} finally {
+    if ($job) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
+}
+if ($updateDemorou) {
+    Add-Finding 'Windows Update' 'Consulta de atualizacoes' 'ATENCAO' 'A consulta do Windows Update demorou mais de 60 segundos e foi cancelada. Verifique as atualizacoes manualmente.'
+} elseif ($updateFalhou) {
+    Add-Finding 'Windows Update' 'Consulta de atualizacoes' 'ATENCAO' "Nao foi possivel consultar o Windows Update: $updateFalhou"
+} elseif ($pending.Count) {
+    Add-Finding 'Windows Update' 'Atualizacoes pendentes' 'ATENCAO' ($pending -join ' | ')
+} else {
+    Add-Finding 'Windows Update' 'Atualizacoes pendentes' 'APROVADO' 'A consulta do Windows Update nao retornou atualizacoes aplicaveis pendentes.'
 }
 
 Set-AuditProgress -Percent 64 -Activity 'Auditoria de TI - Farma Ponte' -Status 'Etapa 6/9: verificando configuracao de rede'
