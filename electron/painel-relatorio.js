@@ -122,6 +122,10 @@ td strong{color:#0b2a50}
 .erro-setor small{color:#94a1b1;font-weight:400}
 .observacao{border:1px solid #f1d9a8;background:#fffbf2;border-radius:8px;padding:10px 12px;font-size:9px;color:#6b5a35;line-height:1.55}
 .observacao b{color:#8b5a05}
+.observacao.resolvido{border-color:#bfe3cf;background:#f2faf6;color:#2c5a45}
+.observacao.resolvido b{color:#126b49}
+.observacao.selo{border-color:#c6d6ea;background:#f4f8fd;color:#3b5470}
+.observacao.selo b{color:#2457c5}
 .vazio{color:#94a1b1;font-size:9px;text-align:center;padding:12px}
 .rodape{margin-top:12px;padding-top:8px;border-top:1px solid #e5ebf3;color:#94a1b1;font-size:8px;display:flex;justify-content:space-between}
 </style></head>
@@ -189,6 +193,17 @@ Uma máquina é <b>aprovada</b> quando não teve nenhum item reprovado, mesmo qu
 Neste período, <b>${numero(
     indicadores.comAtencao
   )} máquina(s)</b> têm itens aguardando análise do técnico. Esses itens <b>não entram</b> no percentual de aprovação: o resultado considera apenas aprovadas e reprovadas. Por isso, trate o número como uma fotografia do momento, sujeita à validação técnica.
+</section>
+</div>
+
+<div class="linha">
+<section class="observacao resolvido">
+<b>Correções durante a auditoria</b><br>
+Todas as reprovações e itens com erro encontrados durante a auditoria foram solucionados pelo técnico durante a avaliação.
+</section>
+<section class="observacao selo">
+<b>Lacre das máquinas</b><br>
+Todas as máquinas auditadas foram lacradas com o selo da equipe de T.I.
 </section>
 </div>
 

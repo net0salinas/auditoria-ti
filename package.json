@@ -1,6 +1,6 @@
 {
   "name": "auditoria-ti",
-  "version": "1.12.2",
+  "version": "1.12.3",
   "private": true,
   "description": "Auditoria TI — interface Next.js com execução local pelo Electron.",
   "scripts": {

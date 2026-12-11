@@ -5,12 +5,19 @@ Aplicativo portátil de auditoria de computadores. A interface foi convertida pa
 (PowerShell, pastas do Windows, relatórios e sincronização com a rede), sem perda
 de funcionalidades.
 
-- Versão: **1.12.2**
+- Versão: **1.12.3**
 - Plataforma: Windows 10/11 (interface Next.js). Para Windows 7/8/8.1 existe a
   versão com a interface original em `electron-win7/` — veja a seção específica.
 - Funciona a partir de um pendrive, sem instalação.
 
 ## Novidades
+
+### 1.12.3
+
+- O **painel da diretoria** (tela e PDF) passa a exibir dois avisos fixos: que
+  todas as reprovações e itens com erro encontrados foram **solucionados pelo
+  técnico durante a avaliação**, e que todas as máquinas auditadas foram
+  **lacradas com o selo da equipe de T.I.**
 
 ### 1.12.2
 

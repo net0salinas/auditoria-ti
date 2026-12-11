@@ -212,6 +212,15 @@ export default function DiretoriaView({ pastas, offline }: Props) {
         máquinas aprovadas e reprovadas.
       </div>
 
+      <div className="diretoria-aviso resolvido">
+        <b>Correções durante a auditoria:</b> todas as reprovações e itens com erro encontrados
+        foram solucionados pelo técnico durante a avaliação.
+      </div>
+
+      <div className="diretoria-aviso selo">
+        <b>Lacre:</b> todas as máquinas auditadas foram lacradas com o selo da equipe de T.I.
+      </div>
+
       <div className="dashboard-grid">
         <article className="surface">
           <div className="surface-heading">
