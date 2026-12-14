@@ -939,6 +939,10 @@ grant execute on function public.registrar_auditoria(jsonb) to authenticated;
 
 -- 8. Dados consolidados para o dashboard ---------------------------------
 
+-- A versão anterior sem parâmetro precisa sair: com valor padrão, as duas
+-- assinaturas fariam o PostgREST ficar em dúvida sobre qual usar.
+drop function if exists public.dashboard_nuvem();
+
 create or replace function public.dashboard_nuvem(p_pasta uuid default null)
 returns jsonb
 language sql
@@ -990,6 +994,6 @@ as $$
   );
 $$;
 
-revoke all on function public.dashboard_nuvem() from public;
-revoke all on function public.dashboard_nuvem() from anon;
-grant execute on function public.dashboard_nuvem() to authenticated;
+revoke all on function public.dashboard_nuvem(uuid) from public;
+revoke all on function public.dashboard_nuvem(uuid) from anon;
+grant execute on function public.dashboard_nuvem(uuid) to authenticated;
